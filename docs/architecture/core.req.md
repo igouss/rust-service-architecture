@@ -49,7 +49,7 @@ is authoritative; dev-dependencies are exempt.
 
 ### Acceptance
 
-- `arch-jxh.2` `hex-lint` rejects an edge the matrix forbids, all features on (graph, `just check`).
+- `arch-jxh.1` `hex-lint` rejects an edge the matrix forbids, all features on (graph, `just check`).
 
 ## `arch-yr1` Bounded contexts shall not depend on each other directly
 
@@ -129,7 +129,7 @@ phantom-typed id, not a struct per entity. Money is integer minor units plus cur
 
 ### Acceptance
 
-- `arch-fdo.2` An id of one lifecycle handed to another's command is a compile error (E0271).
+- `arch-fdo.1` An id of one lifecycle handed to another's command is a compile error (E0271).
 
 ## `arch-f5d` State that survives a crash or is observable shall be a record or a lifecycle
 

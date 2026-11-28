@@ -16,7 +16,7 @@ second method makes "call both" a sentence, and sentences are what get violated.
 
 ### Acceptance
 
-- `arch-0yc.4` No lifecycle write is reachable except through the machinery: what a commit takes is built only by the fold (compile).
+- `arch-0yc.1` No lifecycle write is reachable except through the machinery: what a commit takes is built only by the fold (compile).
 
 ## `arch-6phf` A version conflict shall be retried inside the machinery and never reach the domain
 
@@ -73,7 +73,7 @@ commit out of order, so a cursor skips an entry that commits late.
 
 ### Acceptance
 
-- `arch-1do9.4` A claimed entry is not handed out again before its lease ends, and is after: the conformance suite (`just check`).
+- `arch-1do9.1` A claimed entry is not handed out again before its lease ends, and is after: the conformance suite (`just check`).
 
 ## `arch-22kr` A request shall end: answered by a reply, or parked with its lifecycle told
 
@@ -99,7 +99,7 @@ answer and changes nothing. A request without a key is not safe to repeat, and s
 
 ### Acceptance
 
-- `arch-59ap.2` A key that is not a UUID is answered 400 before a command exists (test).
+- `arch-59ap.1` A key that is not a UUID is answered 400 before a command exists (test).
 
 ## `arch-1q6` Errors shall be concrete enums, one per layer, mapped to a status in one place
 verification: exempt
