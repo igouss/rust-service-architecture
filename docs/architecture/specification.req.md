@@ -50,9 +50,9 @@ then regenerate the affected bodies.
 A contract is written in EARS, one clause per behaviour, and each clause becomes one test
 named after it:
 
-- Event-driven: "While the account is `Open`, when `CloseAccount` is decided, `decide` shall emit `Closed`."
+- Event-driven: "While the account is `Active`, when `CloseAccount` is decided, `decide` shall emit `Closed`."
 - Unwanted behaviour: "If the account is `Closed`, then `decide` shall refuse with `AlreadyClosed`."
-- State-driven: "While the process is `Waiting`, when the gateway rejects its request, `react` shall emit `Abandoned` and request nothing."
+- State-driven: "While the process is `Waiting`, when the gateway rejects its request, `react` shall emit `GaveUp` and request nothing."
 
 A doc comment carries a contract on the item it binds, and nothing else. Every other comment
 is banned. The mutation job in continuous integration checks,

@@ -48,6 +48,7 @@ pub fn missing(name: &str, text: &str, sources: &[String]) -> Result<Vec<String>
 /// What a document may not name: a path into a member, and a name the example declares.
 pub struct Example {
     pub members: Vec<String>,
+    pub modules: Vec<String>,
     pub names: BTreeSet<String>,
 }
 
@@ -55,7 +56,8 @@ impl Example {
     fn pattern(&self) -> Result<Option<Regex>, Unread> {
         let members: Vec<String> = self.members.iter().map(|member| format!(r"\b{}/", regex::escape(member))).collect();
         let names: Vec<String> = self.names.iter().map(|name| format!(r"\b{}\b", regex::escape(name))).collect();
-        let every: Vec<String> = members.into_iter().chain(names).collect();
+        let modules: Vec<String> = self.modules.iter().map(|module| format!(r"::{0}\b|\b{0}::", regex::escape(module))).collect();
+        let every: Vec<String> = members.into_iter().chain(modules).chain(names).collect();
         if every.is_empty() {
             return Ok(None);
         }
@@ -111,6 +113,13 @@ fn declared(item: &Item) -> Option<String> {
     }
 }
 
+fn variants(item: &Item) -> Vec<String> {
+    let Item::Enum(inner) = item else {
+        return Vec::new();
+    };
+    inner.variants.iter().map(|variant| variant.ident.to_string()).collect()
+}
+
 fn parsed(workspace: &Workspace, path: &Path) -> Result<syn::File, Unread> {
     Source::read(path, workspace.relative(path))?.parsed()
 }
@@ -119,6 +128,7 @@ fn parsed(workspace: &Workspace, path: &Path) -> Result<syn::File, Unread> {
 fn example(workspace: &Workspace) -> Result<Example, Unread> {
     let mut names: BTreeSet<String> = BTreeSet::new();
     let mut tests: Tests = Tests(Vec::new());
+    let mut modules: Vec<String> = Vec::new();
     for package in &workspace.packages {
         for under in ["src", "tests"] {
             for path in workspace.rust_files(package, &[under])? {
@@ -127,6 +137,8 @@ fn example(workspace: &Workspace) -> Result<Example, Unread> {
                 let feature: bool = under == "src" && package.has_role(&["domain", "usecase"]) && path.file_name().is_some_and(|name| name != "lib.rs");
                 if feature {
                     names.extend(file.items.iter().filter_map(declared).filter(|name| name != "_"));
+                    names.extend(file.items.iter().flat_map(variants));
+                    modules.extend(path.file_stem().map(|stem| stem.to_string_lossy().into_owned()));
                 }
             }
         }
@@ -134,6 +146,7 @@ fn example(workspace: &Workspace) -> Result<Example, Unread> {
     names.extend(tests.0);
     Ok(Example {
         members: workspace.packages.iter().map(|package| package.name.clone()).collect(),
+        modules,
         names,
     })
 }
