@@ -1,0 +1,18 @@
+[package]
+name = "contacts-sqlite"
+version = "0.0.0"
+edition.workspace = true
+
+[package.metadata.hex-arch]
+role = "driven-adapter"
+context = "example"
+
+[dependencies]
+contacts-domain = { path = "../domain" }
+contacts-ports = { path = "../ports" }
+ports = { path = "../../../crates/ports" }
+rusqlite = { workspace = true }
+sqlite-kit = { path = "../../../crates/sqlite-kit" }
+
+[lints]
+workspace = true

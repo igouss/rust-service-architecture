@@ -1,0 +1,14 @@
+[package]
+name = "ports"
+version = "0.0.0"
+edition.workspace = true
+
+[package.metadata.hex-arch]
+role = "port-and-adapter"
+context = "shared"
+
+[dependencies]
+domain = { path = "../domain" }
+
+[lints]
+workspace = true

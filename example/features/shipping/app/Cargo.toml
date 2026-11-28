@@ -1,0 +1,18 @@
+[package]
+name = "shipping-app"
+version = "0.0.0"
+edition.workspace = true
+
+[package.metadata.hex-arch]
+role = "usecase"
+context = "example"
+
+[dependencies]
+app = { path = "../../../crates/app" }
+domain = { path = "../../../crates/domain" }
+payments-domain = { path = "../../payments/domain" }
+ports = { path = "../../../crates/ports" }
+shipping-domain = { path = "../domain" }
+
+[lints]
+workspace = true

@@ -1,0 +1,17 @@
+[package]
+name = "app"
+version = "0.0.0"
+edition.workspace = true
+
+[package.metadata.hex-arch]
+role = "usecase"
+context = "shared"
+
+[dependencies]
+domain = { path = "../domain" }
+ports = { path = "../ports" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

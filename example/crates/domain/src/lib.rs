@@ -1,0 +1,54 @@
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+
+mod id;
+
+pub use id::Id;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Never {}
+
+pub trait Lifecycle: Sized + Serialize + DeserializeOwned {
+    const NAME: &'static str;
+    type Event: Serialize + DeserializeOwned;
+    type Request: Serialize + DeserializeOwned;
+    type Refusal;
+    fn initial() -> Self;
+    fn evolve(self, event: &Self::Event) -> Self;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Claim<J> {
+    pub space: &'static str,
+    pub value: String,
+    pub taken: J,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Step<E, R, J> {
+    pub events: Vec<E>,
+    pub requests: Vec<R>,
+    pub claims: Vec<Claim<J>>,
+}
+
+impl<E, R, J> Step<E, R, J> {
+    pub fn events(events: Vec<E>) -> Step<E, R, J> {
+        Step {
+            events,
+            requests: Vec::new(),
+            claims: Vec::new(),
+        }
+    }
+}
+
+pub type StepOf<S> = Step<<S as Lifecycle>::Event, <S as Lifecycle>::Request, <S as Lifecycle>::Refusal>;
+
+pub trait Command {
+    type Reads: Lifecycle;
+    fn decide(self, state: &Self::Reads) -> Result<StepOf<Self::Reads>, <Self::Reads as Lifecycle>::Refusal>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Undelivered<R> {
+    pub request: R,
+}

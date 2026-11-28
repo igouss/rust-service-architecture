@@ -1,0 +1,29 @@
+[[exception]]
+consumer = "contacts-http"
+dep = "http-kit"
+ticket = "hex-lint-kit-roles-22p"
+reason = "http-kit is a kit tagged as an adapter until hex-lint has the kit roles"
+
+[[exception]]
+consumer = "payments-http"
+dep = "http-kit"
+ticket = "hex-lint-kit-roles-22p"
+reason = "http-kit is a kit tagged as an adapter until hex-lint has the kit roles"
+
+[[exception]]
+consumer = "shipping-http"
+dep = "http-kit"
+ticket = "hex-lint-kit-roles-22p"
+reason = "http-kit is a kit tagged as an adapter until hex-lint has the kit roles"
+
+[[exception]]
+consumer = "tasks-http"
+dep = "http-kit"
+ticket = "hex-lint-kit-roles-22p"
+reason = "http-kit is a kit tagged as an adapter until hex-lint has the kit roles"
+
+[[exception]]
+consumer = "contacts-sqlite"
+dep = "sqlite-kit"
+ticket = "hex-lint-kit-roles-22p"
+reason = "sqlite-kit is a kit tagged as an adapter until hex-lint has the kit roles"

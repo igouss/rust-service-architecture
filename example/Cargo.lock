@@ -3,29 +3,6 @@
 version = 4
 
 [[package]]
-name = "adapter-http"
-version = "0.0.0"
-dependencies = [
- "app",
- "axum",
- "domain",
- "ports",
- "serde",
- "serde_json",
- "tracing",
-]
-
-[[package]]
-name = "adapter-sqlite"
-version = "0.0.0"
-dependencies = [
- "domain",
- "ports",
- "rusqlite",
- "tokio",
-]
-
-[[package]]
 name = "app"
 version = "0.0.0"
 dependencies = [
@@ -122,6 +99,53 @@ name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
+
+[[package]]
+name = "contacts-app"
+version = "0.0.0"
+dependencies = [
+ "contacts-domain",
+ "contacts-ports",
+ "ports",
+]
+
+[[package]]
+name = "contacts-domain"
+version = "0.0.0"
+dependencies = [
+ "domain",
+]
+
+[[package]]
+name = "contacts-http"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "contacts-app",
+ "contacts-domain",
+ "contacts-ports",
+ "http-kit",
+ "serde",
+]
+
+[[package]]
+name = "contacts-ports"
+version = "0.0.0"
+dependencies = [
+ "contacts-domain",
+ "ports",
+]
+
+[[package]]
+name = "contacts-sqlite"
+version = "0.0.0"
+dependencies = [
+ "contacts-domain",
+ "contacts-ports",
+ "ports",
+ "rusqlite",
+ "sqlite-kit",
+]
 
 [[package]]
 name = "domain"
@@ -255,6 +279,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "http-kit"
+version = "0.0.0"
+dependencies = [
+ "app",
+ "axum",
+ "ports",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
 name = "httparse"
 version = "1.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -373,6 +409,38 @@ name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
+
+[[package]]
+name = "payments-app"
+version = "0.0.0"
+dependencies = [
+ "app",
+ "domain",
+ "payments-domain",
+ "ports",
+]
+
+[[package]]
+name = "payments-domain"
+version = "0.0.0"
+dependencies = [
+ "domain",
+ "serde",
+]
+
+[[package]]
+name = "payments-http"
+version = "0.0.0"
+dependencies = [
+ "app",
+ "axum",
+ "domain",
+ "http-kit",
+ "payments-app",
+ "payments-domain",
+ "ports",
+ "serde",
+]
 
 [[package]]
 name = "percent-encoding"
@@ -506,12 +574,21 @@ dependencies = [
 name = "server"
 version = "0.0.0"
 dependencies = [
- "adapter-http",
- "adapter-sqlite",
  "app",
  "axum",
- "domain",
+ "contacts-app",
+ "contacts-http",
+ "contacts-sqlite",
+ "http-kit",
+ "payments-app",
+ "payments-domain",
+ "payments-http",
  "ports",
+ "shipping-app",
+ "shipping-http",
+ "sqlite-kit",
+ "tasks-app",
+ "tasks-http",
  "tokio",
  "tokio-util",
  "tracing",
@@ -525,6 +602,39 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f40ca3c46823713e0d4209592e8d6e826aa57e928f09752619fc696c499637f6"
 dependencies = [
  "lazy_static",
+]
+
+[[package]]
+name = "shipping-app"
+version = "0.0.0"
+dependencies = [
+ "app",
+ "domain",
+ "payments-domain",
+ "ports",
+ "shipping-domain",
+]
+
+[[package]]
+name = "shipping-domain"
+version = "0.0.0"
+dependencies = [
+ "domain",
+ "serde",
+]
+
+[[package]]
+name = "shipping-http"
+version = "0.0.0"
+dependencies = [
+ "app",
+ "axum",
+ "domain",
+ "http-kit",
+ "ports",
+ "serde",
+ "shipping-app",
+ "shipping-domain",
 ]
 
 [[package]]
@@ -566,6 +676,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sqlite-kit"
+version = "0.0.0"
+dependencies = [
+ "ports",
+ "rusqlite",
+ "tokio",
+]
+
+[[package]]
 name = "sqlite-wasm-rs"
 version = "0.5.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -604,6 +723,38 @@ name = "sync_wrapper"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0bf256ce5efdfa370213c1dabab5935a12e49f2c58d15e9eac2870d3b4f27263"
+
+[[package]]
+name = "tasks-app"
+version = "0.0.0"
+dependencies = [
+ "app",
+ "domain",
+ "ports",
+ "tasks-domain",
+]
+
+[[package]]
+name = "tasks-domain"
+version = "0.0.0"
+dependencies = [
+ "domain",
+ "serde",
+]
+
+[[package]]
+name = "tasks-http"
+version = "0.0.0"
+dependencies = [
+ "app",
+ "axum",
+ "domain",
+ "http-kit",
+ "ports",
+ "serde",
+ "tasks-app",
+ "tasks-domain",
+]
 
 [[package]]
 name = "thiserror"
