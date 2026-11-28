@@ -5,7 +5,7 @@ prefix: arch
 # Edges: ports, stores, effects and adapters
 
 Ports are traits in `ports`; adapters implement them; `app` holds the machinery
-that runs lifecycles. The port says what must hold; how a store achieves it is the adapter's.
+that runs lifecycles. A driving adapter holds the application, never a port. The port says what must hold; how a store achieves it is the adapter's.
 
 ## `arch-0yc` A command shall change one stream in one atomic write
 
@@ -16,7 +16,7 @@ second method makes "call both" a sentence, and sentences are what get violated.
 
 ### Acceptance
 
-- `arch-0yc.1` No lifecycle write is reachable except through the machinery: what a commit takes is built only by the fold (compile).
+- `arch-0yc.1` Only the application reaches the store: driving adapters and `main()` hold the application, whose store is private (compile).
 
 ## `arch-6phf` A version conflict shall be retried inside the machinery and never reach the domain
 
@@ -42,7 +42,7 @@ mocking library.
 
 - `arch-1xwe.1` Each store adapter's test target runs the conformance suite (`just check`).
 
-## `arch-3q8` Tier 0 records and all reads shall go through port methods named for the use case
+## `arch-3q8` Tier 0 records and all reads shall go through methods of the application named for the use case
 verification: exempt
 verification-reason: review only; no gate is built
 

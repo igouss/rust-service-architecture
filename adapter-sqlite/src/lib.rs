@@ -51,6 +51,7 @@ pub enum Durability {
     Normal,
 }
 
+#[derive(Clone)]
 pub struct Sqlite {
     connection: Arc<Mutex<Connection>>,
 }

@@ -2,12 +2,11 @@ use std::env::{self, VarError};
 use std::net::SocketAddr;
 use std::num::NonZeroU32;
 use std::process::ExitCode;
-use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use adapter_sqlite::{Durability, Sqlite};
 use app::shipping::ShipWhenCharged;
-use app::Retry;
+use app::{Application, Retry};
 use axum::Router;
 use domain::payment::{ChargeReply, Payment, PaymentRequest, Settle};
 use ports::store::Store;
@@ -117,16 +116,18 @@ impl Gateway<PaymentRequest> for AlwaysCharged {
     }
 }
 
-async fn passes<K: Store>(store: Arc<K>, retry: Retry, stop: CancellationToken) {
+async fn passes<K: Store>(application: Application<K>, retry: Retry, stop: CancellationToken) {
     let gateway: AlwaysCharged = AlwaysCharged;
-    let consumer: ShipWhenCharged<'_, K> = ShipWhenCharged { store: store.as_ref() };
+    let consumer: ShipWhenCharged<K> = ShipWhenCharged {
+        application: application.clone(),
+    };
     loop {
         let now: Moment = moment(SystemTime::now());
-        match app::relay::<Payment, Settle, _, _>(store.as_ref(), &gateway, BATCH, &retry, now).await {
+        match application.relay::<Settle, _>(&gateway, BATCH, &retry, now).await {
             Ok(performed) => tracing::debug!(performed, "relayed"),
             Err(error) => tracing::error!(?error, "the relay could not reach the store"),
         }
-        match app::consume::<Payment, ShipWhenCharged<'_, K>, _>(store.as_ref(), &consumer, BATCH, &retry, now).await {
+        match application.consume::<Payment, _>(&consumer, BATCH, &retry, now).await {
             Ok(consumed) => tracing::debug!(consumed, "consumed"),
             Err(error) => tracing::error!(?error, "the consumer could not reach the store"),
         }
@@ -176,7 +177,7 @@ fn settings() -> Result<Settings, String> {
 }
 
 async fn served(settings: Settings) -> Result<(), String> {
-    let store: Arc<Sqlite> = Arc::new(
+    let application: Application<Sqlite> = Application::new(
         Sqlite::open(&settings.database, settings.durability)
             .map_err(|error: ports::StoreError| format!("cannot open the database {:?}: {error:?}", settings.database))?,
     );
@@ -184,10 +185,10 @@ async fn served(settings: Settings) -> Result<(), String> {
         .await
         .map_err(|error: std::io::Error| format!("cannot listen on {}: {error}", settings.listen))?;
     tracing::info!(address = %settings.listen, "listening");
-    let routes: Router = adapter_http::router(Arc::clone(&store));
+    let routes: Router = adapter_http::router(application.clone());
     let stop: CancellationToken = CancellationToken::new();
     let mut background: JoinSet<()> = JoinSet::new();
-    background.spawn(passes(store, retry(settings.attempts), stop.clone()));
+    background.spawn(passes(application, retry(settings.attempts), stop.clone()));
     let serving: Result<(), String> = axum::serve(listener, routes)
         .with_graceful_shutdown(interrupted(stop.clone()))
         .await

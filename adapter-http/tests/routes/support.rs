@@ -1,9 +1,10 @@
 use std::cell::RefCell;
 use std::io;
-use std::sync::{Arc, Once};
+use std::sync::Once;
 
 use adapter_http::{router, IDEMPOTENCY_KEY};
 use adapter_sqlite::Sqlite;
+use app::Application;
 use axum::body::Body;
 use axum::http::request::Builder;
 use axum::http::{HeaderMap, Method, Request, StatusCode};
@@ -23,14 +24,16 @@ pub const B: &str = "00000000-0000-4000-8000-00000000000b";
 pub const C: &str = "00000000-0000-4000-8000-00000000000c";
 
 pub struct Service {
-    pub store: Arc<Sqlite>,
+    pub store: Sqlite,
+    pub application: Application<Sqlite>,
     pub router: Router,
 }
 
 pub fn service() -> Service {
-    let store: Arc<Sqlite> = Arc::new(Sqlite::in_memory().expect("open an in-memory database"));
-    let router: Router = router(Arc::clone(&store));
-    Service { store, router }
+    let store: Sqlite = Sqlite::in_memory().expect("open an in-memory database");
+    let application: Application<Sqlite> = Application::new(store.clone());
+    let router: Router = router(application.clone());
+    Service { store, application, router }
 }
 
 pub struct Reply {
@@ -145,7 +148,7 @@ pub fn logged() -> String {
 }
 
 pub fn served<K: Store + Contacts + 'static>(store: K) -> Router {
-    router(Arc::new(store))
+    router(Application::new(store))
 }
 
 pub struct Failing(pub StoreError);

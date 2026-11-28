@@ -1,5 +1,4 @@
-use std::sync::Arc;
-
+use app::{Application, Key, Loaded};
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -7,7 +6,6 @@ use axum::Json;
 use domain::task::{AddTask, CompleteTask, Task, TaskRefusal, Title};
 use domain::Id;
 use ports::store::Store;
-use ports::{Key, Loaded};
 use serde::{Deserialize, Serialize};
 
 use crate::{ApiError, Refusal, Versioned};
@@ -36,7 +34,7 @@ impl Refusal for TaskRefusal {
 }
 
 pub async fn add<K: Store>(
-    State(store): State<Arc<K>>,
+    State(application): State<Application<K>>,
     headers: HeaderMap,
     body: Result<Json<NewTask>, JsonRejection>,
 ) -> Result<(StatusCode, Json<Versioned>), ApiError> {
@@ -44,18 +42,18 @@ pub async fn add<K: Store>(
     let Json(body): Json<NewTask> = body?;
     let title: Title = Title::new(&body.title).ok_or(ApiError::Invalid(vec!["title"]))?;
     let id: Id<Task> = Id::new(key.as_str());
-    let answer: app::Answer<TaskRefusal> = app::handle(store.as_ref(), &id, AddTask { title }, Some(&Key::new(key))).await?;
+    let answer: app::Answer<TaskRefusal> = application.handle(&id, AddTask { title }, Some(&Key::new(key))).await?;
     Ok((StatusCode::CREATED, Json(crate::accepted(answer)?)))
 }
 
-pub async fn complete<K: Store>(State(store): State<Arc<K>>, Path(id): Path<String>, headers: HeaderMap) -> Result<Json<Versioned>, ApiError> {
+pub async fn complete<K: Store>(State(application): State<Application<K>>, Path(id): Path<String>, headers: HeaderMap) -> Result<Json<Versioned>, ApiError> {
     let key: Option<Key> = crate::key(&headers)?.map(Key::new);
-    let answer: app::Answer<TaskRefusal> = app::handle(store.as_ref(), &Id::new(id), CompleteTask, key.as_ref()).await?;
+    let answer: app::Answer<TaskRefusal> = application.handle(&Id::new(id), CompleteTask, key.as_ref()).await?;
     Ok(Json(crate::accepted(answer)?))
 }
 
-pub async fn list<K: Store>(State(store): State<Arc<K>>) -> Result<Json<Vec<TaskBody>>, ApiError> {
-    let mut tasks: Vec<TaskBody> = ports::states::<Task, K>(store.as_ref()).await?.into_iter().filter_map(listed).collect();
+pub async fn list<K: Store>(State(application): State<Application<K>>) -> Result<Json<Vec<TaskBody>>, ApiError> {
+    let mut tasks: Vec<TaskBody> = application.tasks().await?.into_iter().filter_map(listed).collect();
     tasks.sort_by(|left: &TaskBody, right: &TaskBody| left.id.cmp(&right.id));
     Ok(Json(tasks))
 }

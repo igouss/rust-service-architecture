@@ -15,9 +15,10 @@ behaviour change.
    types they return. A create is conditional on absence; a change carries the version read.
 3. In the store adapter: implement them natively, with any unique index the record needs, and
    add the clauses to the conformance suite.
-4. In `adapter-http`: parse, call the port, map the answer. Updates take `If-Match`.
+4. In `app`: a method of the application for each, calling the port.
+5. In `adapter-http`: parse, call the application, map the answer. Updates take `If-Match`.
 
-No `app` code, no state `enum`, no events.
+No state `enum`, no events, no `handle`.
 
 ## 3. Tier 1: a lifecycle
 
@@ -26,9 +27,9 @@ No `app` code, no state `enum`, no events.
 2. Bodies: `impl Command`, `evolve`. One test per clause, calling `decide` directly; every
    cell of the table covered. Pin each new variant's stored encoding (`arch-btw1`).
 3. A unique value is a `Claim` in the step (`arch-dohm`), never a query first.
-4. The route builds the command (time and ids as fields), calls the machinery with the caller's
+4. The route builds the command (time and ids as fields), calls the application with the caller's
    `Idempotency-Key` (`arch-59ap`), and maps the answer through the one error mapping (`arch-1q6`).
-5. Reads are port methods returning views (`arch-3q8`).
+5. Reads are methods of the application named for the use case (`arch-3q8`).
 
 ## 4. Tier 2: a process
 

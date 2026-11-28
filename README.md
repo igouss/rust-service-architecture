@@ -44,8 +44,8 @@ curl localhost:3000/shipments/$K    # shipped: true
 | Crate | Role | Holds |
 |---|---|---|
 | `domain` | domain | records, lifecycles, commands, refined types; no I/O, no async, `serde` only |
-| `ports` | port and adapter | the store and gateway traits, the typed commit, the store conformance suite (`test-util`) |
-| `app` | use case | `handle` (load, decide, commit, retry on conflict), `relay`, `consume`, the shipping consumer |
+| `ports` | port and adapter | the store, contacts, gateway and consumer traits, the store conformance suite (`test-util`) |
+| `app` | use case | `Application`, the only holder of the store: `handle` (load, decide, commit, retry on conflict), `relay`, `consume`, reads named for the use case; the shipping consumer |
 | `adapter-sqlite` | driven adapter | the store, passing every conformance clause |
 | `adapter-http` | driving adapter | axum routes, DTOs, the one error-to-status mapping |
 | `server` | composition root | settings, wiring, the relay loop, graceful shutdown |

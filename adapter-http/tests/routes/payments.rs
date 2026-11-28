@@ -99,7 +99,7 @@ async fn a_shipment_not_yet_made_reads_as_not_shipped() {
 #[tokio::test]
 async fn a_shipment_made_reads_as_shipped() {
     let service: Service = service();
-    let _answer: Answer<ShipmentRefusal> = app::handle(service.store.as_ref(), &Id::<Shipment>::new(A), Ship, None).await.expect("shipped");
+    let _answer: Answer<ShipmentRefusal> = service.application.handle(&Id::<Shipment>::new(A), Ship, None).await.expect("shipped");
     let reply: Reply = get(&service.router, &format!("/shipments/{A}")).await;
     assert_eq!((reply.status, reply.body), (StatusCode::OK, json!({ "shipped": true })));
 }

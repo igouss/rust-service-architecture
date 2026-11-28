@@ -1,5 +1,4 @@
-use std::sync::Arc;
-
+use app::{Application, Key, Loaded};
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -8,7 +7,6 @@ use domain::payment::{Amount, Authorize, Capture, Payment, PaymentRefusal};
 use domain::shipment::Shipment;
 use domain::Id;
 use ports::store::Store;
-use ports::{Key, Loaded};
 use serde::{Deserialize, Serialize};
 
 use crate::{ApiError, Refusal, Versioned};
@@ -44,7 +42,7 @@ fn amount(cents: Cents) -> Result<Amount, ApiError> {
 }
 
 pub async fn authorize<K: Store>(
-    State(store): State<Arc<K>>,
+    State(application): State<Application<K>>,
     headers: HeaderMap,
     body: Result<Json<Cents>, JsonRejection>,
 ) -> Result<(StatusCode, Json<Versioned>), ApiError> {
@@ -52,12 +50,12 @@ pub async fn authorize<K: Store>(
     let Json(body): Json<Cents> = body?;
     let id: Id<Payment> = Id::new(key.as_str());
     let command: Authorize = Authorize { amount: amount(body)? };
-    let answer: app::Answer<PaymentRefusal> = app::handle(store.as_ref(), &id, command, Some(&Key::new(key))).await?;
+    let answer: app::Answer<PaymentRefusal> = application.handle(&id, command, Some(&Key::new(key))).await?;
     Ok((StatusCode::CREATED, Json(crate::accepted(answer)?)))
 }
 
 pub async fn capture<K: Store>(
-    State(store): State<Arc<K>>,
+    State(application): State<Application<K>>,
     Path(id): Path<String>,
     headers: HeaderMap,
     body: Result<Json<Cents>, JsonRejection>,
@@ -65,12 +63,12 @@ pub async fn capture<K: Store>(
     let key: Option<Key> = crate::key(&headers)?.map(Key::new);
     let Json(body): Json<Cents> = body?;
     let command: Capture = Capture { amount: amount(body)? };
-    let answer: app::Answer<PaymentRefusal> = app::handle(store.as_ref(), &Id::new(id), command, key.as_ref()).await?;
+    let answer: app::Answer<PaymentRefusal> = application.handle(&Id::new(id), command, key.as_ref()).await?;
     Ok(Json(crate::accepted(answer)?))
 }
 
-pub async fn read<K: Store>(State(store): State<Arc<K>>, Path(id): Path<String>) -> Result<Json<PaymentBody>, ApiError> {
-    let loaded: Loaded<Payment> = ports::load(store.as_ref(), &Id::new(id)).await?;
+pub async fn read<K: Store>(State(application): State<Application<K>>, Path(id): Path<String>) -> Result<Json<PaymentBody>, ApiError> {
+    let loaded: Loaded<Payment> = application.payment(&Id::new(id)).await?;
     let state: &'static str = match loaded.state() {
         Payment::Absent => return Err(ApiError::NotFound),
         Payment::Authorized { .. } => "Authorized",
@@ -81,8 +79,8 @@ pub async fn read<K: Store>(State(store): State<Arc<K>>, Path(id): Path<String>)
     Ok(Json(PaymentBody { state }))
 }
 
-pub async fn shipment<K: Store>(State(store): State<Arc<K>>, Path(id): Path<String>) -> Result<Json<ShipmentBody>, ApiError> {
-    let loaded: Loaded<Shipment> = ports::load(store.as_ref(), &Id::new(id)).await?;
+pub async fn shipment<K: Store>(State(application): State<Application<K>>, Path(id): Path<String>) -> Result<Json<ShipmentBody>, ApiError> {
+    let loaded: Loaded<Shipment> = application.shipment(&Id::new(id)).await?;
     let shipped: bool = match loaded.state() {
         Shipment::Absent => false,
         Shipment::Shipped => true,

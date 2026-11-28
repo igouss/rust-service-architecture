@@ -1,9 +1,9 @@
 use adapter_sqlite::Sqlite;
-use app::{handle, Answer, ATTEMPTS};
+use app::{Answer, Application, Key, ATTEMPTS};
 use domain::task::{AddTask, CompleteTask, Task, TaskRefusal, Title};
 use domain::Id;
 use ports::store::{Entry, EntryKind, RawCommit, RawCommitted, Store, StoredState};
-use ports::{EntryId, Key, Loaded, Moment, StoreError, Version};
+use ports::{EntryId, Moment, StoreError, Version};
 
 #[path = "support/conflicting.rs"]
 mod conflicting;
@@ -77,7 +77,9 @@ impl Store for OtherCallerCommitsAfterTheCheck<'_> {
 
     async fn repeated(&self, key: &str) -> Result<Option<Version>, StoreError> {
         let held: Option<Version> = self.inner.repeated(key).await?;
-        let _landed: Handled = handle(self.inner, &task("a"), add("Write"), Some(&Key::new("k"))).await;
+        let _landed: Handled = Application::new(self.inner.clone())
+            .handle(&task("a"), add("Write"), Some(&Key::new("k")))
+            .await;
         Ok(held)
     }
 
@@ -127,10 +129,13 @@ fn count(answers: &[Handled], wanted: &Handled) -> usize {
 }
 
 async fn loaded(store: &Sqlite, id: &str) -> (Version, Task) {
-    let loaded: Loaded<Task> = ports::load(store, &task(id))
+    let stored: StoredState = store
+        .load("task", id)
         .await
-        .unwrap_or_else(|error: StoreError| panic!("load of task {id} failed: {error:?}"));
-    (loaded.version(), loaded.state().clone())
+        .unwrap_or_else(|error: StoreError| panic!("load of task {id} failed: {error:?}"))
+        .unwrap_or_else(|| panic!("task {id} is stored"));
+    let task: Task = serde_json::from_str(&stored.state).unwrap_or_else(|error: serde_json::Error| panic!("task {id} decodes: {error}"));
+    (stored.version, task)
 }
 
 async fn task_events(store: &Sqlite) -> usize {
@@ -144,7 +149,8 @@ async fn task_events(store: &Sqlite) -> usize {
 #[tokio::test]
 async fn accepted_command_commits_its_state_at_the_next_version() {
     let store: Sqlite = opened();
-    let answer: Handled = handle(&store, &task("a"), add("Write"), None).await;
+    let application: Application<Sqlite> = Application::new(store.clone());
+    let answer: Handled = application.handle(&task("a"), add("Write"), None).await;
     assert_eq!(answer, accepted(1));
     assert_eq!(loaded(&store, "a").await, (Version::new(1), Task::Open { title: title("Write") }));
 }
@@ -152,14 +158,16 @@ async fn accepted_command_commits_its_state_at_the_next_version() {
 #[tokio::test]
 async fn accepted_command_writes_its_events_to_the_outbox() {
     let store: Sqlite = opened();
-    let _answer: Handled = handle(&store, &task("a"), add("Write"), None).await;
+    let application: Application<Sqlite> = Application::new(store.clone());
+    let _answer: Handled = application.handle(&task("a"), add("Write"), None).await;
     assert_eq!(task_events(&store).await, 1);
 }
 
 #[tokio::test]
 async fn refused_command_answers_its_refusal_and_writes_nothing() {
     let store: Sqlite = opened();
-    let answer: Handled = handle(&store, &task("a"), CompleteTask, None).await;
+    let application: Application<Sqlite> = Application::new(store.clone());
+    let answer: Handled = application.handle(&task("a"), CompleteTask, None).await;
     assert_eq!(answer, refused(TaskRefusal::NotFound));
     assert_eq!(store.load("task", "a").await, Ok(None));
     assert_eq!(task_events(&store).await, 0);
@@ -168,8 +176,9 @@ async fn refused_command_answers_its_refusal_and_writes_nothing() {
 #[tokio::test]
 async fn held_claim_answers_the_claims_refusal_and_writes_nothing() {
     let store: Sqlite = opened();
-    let first: Handled = handle(&store, &task("a"), add("Write"), None).await;
-    let second: Handled = handle(&store, &task("b"), add("wRITE"), None).await;
+    let application: Application<Sqlite> = Application::new(store.clone());
+    let first: Handled = application.handle(&task("a"), add("Write"), None).await;
+    let second: Handled = application.handle(&task("b"), add("wRITE"), None).await;
     assert_eq!((first, second), (accepted(1), refused(TaskRefusal::TitleTaken)));
     assert_eq!(store.load("task", "b").await, Ok(None));
     assert_eq!(task_events(&store).await, 1);
@@ -178,9 +187,10 @@ async fn held_claim_answers_the_claims_refusal_and_writes_nothing() {
 #[tokio::test]
 async fn repeat_under_the_same_key_answers_the_first_version_and_changes_nothing() {
     let store: Sqlite = opened();
+    let application: Application<Sqlite> = Application::new(store.clone());
     let key: Key = Key::new("k");
-    let first: Handled = handle(&store, &task("a"), add("Write"), Some(&key)).await;
-    let repeat: Handled = handle(&store, &task("a"), CompleteTask, Some(&key)).await;
+    let first: Handled = application.handle(&task("a"), add("Write"), Some(&key)).await;
+    let repeat: Handled = application.handle(&task("a"), CompleteTask, Some(&key)).await;
     assert_eq!((first, repeat), (accepted(1), accepted(1)));
     assert_eq!(loaded(&store, "a").await, (Version::new(1), Task::Open { title: title("Write") }));
     assert_eq!(task_events(&store).await, 1);
@@ -189,9 +199,10 @@ async fn repeat_under_the_same_key_answers_the_first_version_and_changes_nothing
 #[tokio::test]
 async fn one_key_on_two_streams_is_two_requests() {
     let store: Sqlite = opened();
+    let application: Application<Sqlite> = Application::new(store.clone());
     let key: Key = Key::new("k");
-    let first: Handled = handle(&store, &task("a"), add("Write"), Some(&key)).await;
-    let other: Handled = handle(&store, &task("b"), add("Read"), Some(&key)).await;
+    let first: Handled = application.handle(&task("a"), add("Write"), Some(&key)).await;
+    let other: Handled = application.handle(&task("b"), add("Read"), Some(&key)).await;
     assert_eq!((first, other), (accepted(1), accepted(1)));
     assert_eq!(loaded(&store, "b").await, (Version::new(1), Task::Open { title: title("Read") }));
 }
@@ -199,9 +210,10 @@ async fn one_key_on_two_streams_is_two_requests() {
 #[tokio::test]
 async fn repeat_under_the_same_key_answers_the_first_version_where_deciding_again_would_refuse() {
     let store: Sqlite = opened();
+    let application: Application<Sqlite> = Application::new(store.clone());
     let key: Key = Key::new("k");
-    let first: Handled = handle(&store, &task("a"), add("Write"), Some(&key)).await;
-    let repeat: Handled = handle(&store, &task("a"), add("Write"), Some(&key)).await;
+    let first: Handled = application.handle(&task("a"), add("Write"), Some(&key)).await;
+    let repeat: Handled = application.handle(&task("a"), add("Write"), Some(&key)).await;
     assert_eq!((first, repeat), (accepted(1), accepted(1)));
     assert_eq!(task_events(&store).await, 1);
 }
@@ -210,8 +222,8 @@ async fn repeat_under_the_same_key_answers_the_first_version_where_deciding_agai
 async fn repeat_racing_the_first_commit_under_its_key_answers_the_first_version() {
     let store: Sqlite = opened();
     let key: Key = Key::new("k");
-    let racing: OtherCallerCommitsAfterTheCheck<'_> = OtherCallerCommitsAfterTheCheck { inner: &store };
-    let repeat: Handled = handle(&racing, &task("a"), add("Write"), Some(&key)).await;
+    let racing: Application<OtherCallerCommitsAfterTheCheck<'_>> = Application::new(OtherCallerCommitsAfterTheCheck { inner: &store });
+    let repeat: Handled = racing.handle(&task("a"), add("Write"), Some(&key)).await;
     assert_eq!(repeat, accepted(1));
     assert_eq!(loaded(&store, "a").await, (Version::new(1), Task::Open { title: title("Write") }));
 }
@@ -219,8 +231,9 @@ async fn repeat_racing_the_first_commit_under_its_key_answers_the_first_version(
 #[tokio::test]
 async fn different_keys_are_not_repeats() {
     let store: Sqlite = opened();
-    let first: Handled = handle(&store, &task("a"), add("Write"), Some(&Key::new("k1"))).await;
-    let second: Handled = handle(&store, &task("a"), CompleteTask, Some(&Key::new("k2"))).await;
+    let application: Application<Sqlite> = Application::new(store.clone());
+    let first: Handled = application.handle(&task("a"), add("Write"), Some(&Key::new("k1"))).await;
+    let second: Handled = application.handle(&task("a"), CompleteTask, Some(&Key::new("k2"))).await;
     assert_eq!((first, second), (accepted(1), accepted(2)));
     assert_eq!(loaded(&store, "a").await, (Version::new(2), Task::Done { title: title("Write") }));
 }
@@ -228,7 +241,7 @@ async fn different_keys_are_not_repeats() {
 #[tokio::test]
 async fn concurrent_commands_on_different_streams_are_each_accepted() {
     let store: Sqlite = opened();
-    let yielding: Yielding<'_> = Yielding { inner: &store };
+    let yielding: Application<Yielding<'_>> = Application::new(Yielding { inner: &store });
     let ids: Ten<Id<Task>> = (
         task("t0"),
         task("t1"),
@@ -242,16 +255,16 @@ async fn concurrent_commands_on_different_streams_are_each_accepted() {
         task("t9"),
     );
     let answers: Ten<Handled> = tokio::join!(
-        handle(&yielding, &ids.0, add("zero"), None),
-        handle(&yielding, &ids.1, add("one"), None),
-        handle(&yielding, &ids.2, add("two"), None),
-        handle(&yielding, &ids.3, add("three"), None),
-        handle(&yielding, &ids.4, add("four"), None),
-        handle(&yielding, &ids.5, add("five"), None),
-        handle(&yielding, &ids.6, add("six"), None),
-        handle(&yielding, &ids.7, add("seven"), None),
-        handle(&yielding, &ids.8, add("eight"), None),
-        handle(&yielding, &ids.9, add("nine"), None),
+        yielding.handle(&ids.0, add("zero"), None),
+        yielding.handle(&ids.1, add("one"), None),
+        yielding.handle(&ids.2, add("two"), None),
+        yielding.handle(&ids.3, add("three"), None),
+        yielding.handle(&ids.4, add("four"), None),
+        yielding.handle(&ids.5, add("five"), None),
+        yielding.handle(&ids.6, add("six"), None),
+        yielding.handle(&ids.7, add("seven"), None),
+        yielding.handle(&ids.8, add("eight"), None),
+        yielding.handle(&ids.9, add("nine"), None),
     );
     assert_eq!(
         answers,
@@ -274,20 +287,21 @@ async fn concurrent_commands_on_different_streams_are_each_accepted() {
 #[tokio::test]
 async fn concurrent_commands_on_one_stream_are_decided_again_after_a_conflict_and_applied_once() {
     let store: Sqlite = opened();
-    let _added: Handled = handle(&store, &task("a"), add("Write"), None).await;
-    let yielding: Yielding<'_> = Yielding { inner: &store };
+    let application: Application<Sqlite> = Application::new(store.clone());
+    let _added: Handled = application.handle(&task("a"), add("Write"), None).await;
+    let yielding: Application<Yielding<'_>> = Application::new(Yielding { inner: &store });
     let id: Id<Task> = task("a");
     let answers: Ten<Handled> = tokio::join!(
-        handle(&yielding, &id, CompleteTask, None),
-        handle(&yielding, &id, CompleteTask, None),
-        handle(&yielding, &id, CompleteTask, None),
-        handle(&yielding, &id, CompleteTask, None),
-        handle(&yielding, &id, CompleteTask, None),
-        handle(&yielding, &id, CompleteTask, None),
-        handle(&yielding, &id, CompleteTask, None),
-        handle(&yielding, &id, CompleteTask, None),
-        handle(&yielding, &id, CompleteTask, None),
-        handle(&yielding, &id, CompleteTask, None),
+        yielding.handle(&id, CompleteTask, None),
+        yielding.handle(&id, CompleteTask, None),
+        yielding.handle(&id, CompleteTask, None),
+        yielding.handle(&id, CompleteTask, None),
+        yielding.handle(&id, CompleteTask, None),
+        yielding.handle(&id, CompleteTask, None),
+        yielding.handle(&id, CompleteTask, None),
+        yielding.handle(&id, CompleteTask, None),
+        yielding.handle(&id, CompleteTask, None),
+        yielding.handle(&id, CompleteTask, None),
     );
     let all: [Handled; 10] = [
         answers.0, answers.1, answers.2, answers.3, answers.4, answers.5, answers.6, answers.7, answers.8, answers.9,
@@ -300,8 +314,8 @@ async fn concurrent_commands_on_one_stream_are_decided_again_after_a_conflict_an
 #[tokio::test]
 async fn conflict_past_the_bound_answers_contended() {
     let store: Sqlite = opened();
-    let conflicting: AlwaysConflicts<'_> = AlwaysConflicts { inner: &store };
-    let answer: Handled = handle(&conflicting, &task("a"), add("Write"), None).await;
+    let conflicting: Application<AlwaysConflicts<'_>> = Application::new(AlwaysConflicts { inner: &store });
+    let answer: Handled = conflicting.handle(&task("a"), add("Write"), None).await;
     assert_eq!(
         answer,
         Err(StoreError::Contended {

@@ -11,6 +11,8 @@ context = "example"
 [dependencies]
 domain = { path = "../domain" }
 ports = { path = "../ports" }
+serde = { workspace = true }
+serde_json = { workspace = true }
 
 [dev-dependencies]
 adapter-sqlite = { path = "../adapter-sqlite" }

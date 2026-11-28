@@ -2,25 +2,32 @@ use domain::payment::{Payment, PaymentEvent};
 use domain::shipment::{Ship, Shipment, ShipmentRefusal};
 use domain::Id;
 use ports::store::Store;
-use ports::{Consumer, EntryId, Key, StoreError};
+use ports::{Consumer, EntryId, StoreError};
 
-use crate::Answer;
+use crate::{stored, Answer, Application, Key, Loaded};
 
-pub struct ShipWhenCharged<'a, K> {
-    pub store: &'a K,
+pub struct ShipWhenCharged<K> {
+    pub application: Application<K>,
 }
 
-impl<K: Store> Consumer<Payment> for ShipWhenCharged<'_, K> {
+impl<K: Store> Consumer<Payment> for ShipWhenCharged<K> {
     async fn consume(&self, entry: EntryId, stream: &Id<Payment>, event: &PaymentEvent) -> Result<(), StoreError> {
         match event {
             PaymentEvent::Charged => {
                 let shipment: Id<Shipment> = shipment_of(stream);
-                crate::handle(self.store, &shipment, Ship, Some(&Key::of(entry)))
+                self.application
+                    .handle(&shipment, Ship, Some(&Key::of(entry)))
                     .await
                     .map(|_answer: Answer<ShipmentRefusal>| ())
             }
             PaymentEvent::Authorized { .. } | PaymentEvent::ChargeRequested { .. } | PaymentEvent::Failed { .. } => Ok(()),
         }
+    }
+}
+
+impl<K: Store> Application<K> {
+    pub async fn shipment(&self, id: &Id<Shipment>) -> Result<Loaded<Shipment>, StoreError> {
+        stored::load(self.store.as_ref(), id).await
     }
 }
 

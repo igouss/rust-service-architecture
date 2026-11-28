@@ -49,7 +49,7 @@ verification-reason: review only; no gate is built
 | a wildcard nested in a variant (`Err(_)`) | review |
 | a store driver as an external dependency of `app` | review; the role matrix sees internal edges only |
 | lifecycle names unique in a service | review |
-
+| the application exposing its store, or a read generic over lifecycles | review |
 ## `arch-844` Each layer shall be tested in its own form
 verification: exempt
 verification-reason: review only; no gate is built

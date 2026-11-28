@@ -1,5 +1,4 @@
-use std::sync::Arc;
-
+use app::Application;
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{DefaultBodyLimit, MatchedPath, Request};
 use axum::http::header::IF_MATCH;
@@ -24,7 +23,7 @@ pub const BODY_LIMIT: usize = 16 * 1024;
 
 pub const IDEMPOTENCY_KEY: &str = "idempotency-key";
 
-pub fn router<K: Store + Contacts + 'static>(store: Arc<K>) -> Router {
+pub fn router<K: Store + Contacts + 'static>(application: Application<K>) -> Router {
     Router::new()
         .route("/contacts", post(contacts::create::<K>).get(contacts::list::<K>))
         .route(
@@ -39,7 +38,7 @@ pub fn router<K: Store + Contacts + 'static>(store: Arc<K>) -> Router {
         .route("/shipments/{id}", get(payments::shipment::<K>))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
         .layer(middleware::from_fn(traced))
-        .with_state(store)
+        .with_state(application)
 }
 
 async fn traced(request: Request, next: Next) -> Response {

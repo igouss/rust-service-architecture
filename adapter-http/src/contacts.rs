@@ -1,5 +1,4 @@
-use std::sync::Arc;
-
+use app::Application;
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
 use axum::http::header::ETAG;
@@ -59,14 +58,14 @@ fn invalid(fields: Vec<Field>) -> ApiError {
 }
 
 pub async fn create<K: Contacts>(
-    State(store): State<Arc<K>>,
+    State(application): State<Application<K>>,
     headers: HeaderMap,
     body: Result<Json<NewContact>, JsonRejection>,
 ) -> Result<(StatusCode, Json<Created>), ApiError> {
     let id: ContactId = ContactId::new(crate::required_key(&headers)?);
     let Json(body): Json<NewContact> = body?;
     let contact: Contact = Contact::parse(&body.name, &body.email).map_err(invalid)?;
-    let version: Version = store.create_contact(&id, &contact).await?;
+    let version: Version = application.create_contact(&id, &contact).await?;
     Ok((
         StatusCode::CREATED,
         Json(Created {
@@ -76,22 +75,22 @@ pub async fn create<K: Contacts>(
     ))
 }
 
-pub async fn list<K: Contacts>(State(store): State<Arc<K>>) -> Result<Json<Vec<ContactBody>>, ApiError> {
-    let mut views: Vec<ContactView> = store.contacts().await?;
+pub async fn list<K: Contacts>(State(application): State<Application<K>>) -> Result<Json<Vec<ContactBody>>, ApiError> {
+    let mut views: Vec<ContactView> = application.contacts().await?;
     views.sort_by(|left: &ContactView, right: &ContactView| left.id.cmp(&right.id));
     Ok(Json(views.into_iter().map(ContactBody::from).collect()))
 }
 
 pub async fn read<K: Contacts>(
-    State(store): State<Arc<K>>,
+    State(application): State<Application<K>>,
     Path(id): Path<String>,
 ) -> Result<([(axum::http::HeaderName, String); 1], Json<ContactBody>), ApiError> {
-    let view: ContactView = store.contact(&ContactId::new(id)).await?.ok_or(ApiError::NotFound)?;
+    let view: ContactView = application.contact(&ContactId::new(id)).await?.ok_or(ApiError::NotFound)?;
     Ok(([(ETAG, crate::etag(view.version))], Json(ContactBody::from(view))))
 }
 
 pub async fn rename<K: Contacts>(
-    State(store): State<Arc<K>>,
+    State(application): State<Application<K>>,
     Path(id): Path<String>,
     headers: HeaderMap,
     body: Result<Json<Rename>, JsonRejection>,
@@ -99,12 +98,12 @@ pub async fn rename<K: Contacts>(
     let read: Version = crate::read_version(&headers)?;
     let Json(body): Json<Rename> = body?;
     let name: Name = Name::new(&body.name).ok_or_else(|| invalid(vec![Field::Name]))?;
-    let version: Version = store.rename_contact(&ContactId::new(id), read, &name).await?;
+    let version: Version = application.rename_contact(&ContactId::new(id), read, &name).await?;
     Ok(Json(Versioned { version: version.get() }))
 }
 
-pub async fn delete<K: Contacts>(State(store): State<Arc<K>>, Path(id): Path<String>, headers: HeaderMap) -> Result<StatusCode, ApiError> {
+pub async fn delete<K: Contacts>(State(application): State<Application<K>>, Path(id): Path<String>, headers: HeaderMap) -> Result<StatusCode, ApiError> {
     let read: Version = crate::read_version(&headers)?;
-    store.delete_contact(&ContactId::new(id), read).await?;
+    application.delete_contact(&ContactId::new(id), read).await?;
     Ok(StatusCode::NO_CONTENT)
 }
