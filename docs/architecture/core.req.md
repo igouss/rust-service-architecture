@@ -105,7 +105,7 @@ by the driving adapter, so a decision replays from its inputs.
 
 ### Acceptance
 
-- `arch-zhm.1` `effect-audit` flags a dependency missing from the crate's `pure-deps`, which lists only `serde` and the `domain` crates it uses; every `domain` crate declares `pure-deps`, since one without it has its dependencies unchecked (graph, `just check`).
+- `arch-zhm.1` `effect-audit` flags a dependency that is neither in `pure-deps = ["serde"]` nor a `domain` crate the same run audits (graph, `just check`).
 - `arch-zhm.2` The `effect-audit` scan flags a banned call; `// fc-allow: <reason>` is the only escape (lint, `just check`).
 - `arch-zhm.3` `effect-audit --strict` flags `async` in the core (lint, `just check`).
 
