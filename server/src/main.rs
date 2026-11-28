@@ -1,202 +1,220 @@
-use std::env;
-use std::future::Future;
-use std::io;
+use std::env::{self, VarError};
+use std::net::SocketAddr;
 use std::num::NonZeroU32;
-use std::path::PathBuf;
-use std::pin::pin;
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::thread::{self, JoinHandle};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use adapter_http::{router, Changes};
 use adapter_sqlite::{Durability, Sqlite};
+use app::shipping::ShipWhenCharged;
 use app::Retry;
 use axum::Router;
-use domain::fulfilment::{FulfilmentReply, FulfilmentRequest, Progress};
-use ports::{Gateway, Journal, Moment, Outbox, StoreError};
+use domain::payment::{ChargeReply, Payment, PaymentRequest, Settle};
+use ports::store::Store;
+use ports::{EntryId, Gateway, GatewayError, Moment};
 use tokio::net::TcpListener;
-use tokio::runtime::{Builder, Runtime};
-use tokio::signal::unix::{signal, Signal, SignalKind};
-use tracing_subscriber::fmt::format::FmtSpan;
-
-mod warehouse;
-
-use warehouse::AlwaysInStock;
+use tokio::task::{JoinError, JoinSet};
+use tokio_util::sync::CancellationToken;
 
 const DATABASE: &str = "TASKS_DATABASE";
 const LISTEN: &str = "TASKS_LISTEN";
 const DURABILITY: &str = "TASKS_DURABILITY";
 const ATTEMPTS: &str = "TASKS_RELAY_ATTEMPTS";
 
-const DEFAULT_DATABASE: &str = "tasks.sqlite";
-const DEFAULT_LISTEN: &str = "127.0.0.1:3000";
-const DEFAULT_ATTEMPTS: NonZeroU32 = match NonZeroU32::new(10) {
+const DEFAULT_DATABASE: &str = "tasks.db";
+const DEFAULT_LISTEN: SocketAddr = SocketAddr::V4(std::net::SocketAddrV4::new(std::net::Ipv4Addr::LOCALHOST, 3000));
+const DEFAULT_ATTEMPTS: NonZeroU32 = match NonZeroU32::new(5) {
     Some(attempts) => attempts,
     None => NonZeroU32::MIN,
 };
 
-const RELAY_BATCH: usize = 16;
-const RELAY_EVERY: Duration = Duration::from_millis(500);
-const RELAY_FIRST_WAIT: Duration = Duration::from_secs(1);
-const RELAY_LONGEST_WAIT: Duration = Duration::from_secs(300);
-const RELAY_LEASE: Duration = Duration::from_secs(60);
+const BATCH: usize = 16;
+const PASS_EVERY: Duration = Duration::from_millis(500);
+const FIRST_WAIT_MS: u64 = 500;
+const LONGEST_WAIT_MS: u64 = 30_000;
+const LEASE_MS: u64 = 10_000;
 
-enum Failure {
-    UnknownDurability(String),
-    UnknownAttempts(String),
-    Store(StoreError),
-    Listen(io::Error),
-    Serve(io::Error),
-    Signal(io::Error),
-    Relay(io::Error),
-    RelayPanicked,
-}
-
-fn explained(failure: &Failure) -> String {
-    match failure {
-        Failure::UnknownDurability(setting) => format!("{DURABILITY} is {setting:?}; it is full or normal"),
-        Failure::UnknownAttempts(setting) => format!("{ATTEMPTS} is {setting:?}; it is a whole number of at least 1"),
-        Failure::Store(error) => format!("cannot open the database: {error:?}"),
-        Failure::Listen(error) => format!("cannot listen: {error}"),
-        Failure::Serve(error) => format!("stopped serving: {error}"),
-        Failure::Signal(error) => format!("cannot wait for SIGTERM: {error}"),
-        Failure::Relay(error) => format!("cannot start the relay: {error}"),
-        Failure::RelayPanicked => "the relay panicked".to_string(),
+/// When the setting is absent, `database_of` shall return `tasks.db`.
+/// When the setting names a path, `database_of` shall return it.
+/// If the setting is empty, then `database_of` shall refuse with a message naming `TASKS_DATABASE`.
+fn database_of(setting: Option<&str>) -> Result<String, String> {
+    match setting {
+        None => Ok(DEFAULT_DATABASE.to_string()),
+        Some("") => Err(format!("{DATABASE} is empty; it is the path of the database file")),
+        Some(path) => Ok(path.to_string()),
     }
 }
 
-fn attempts_of(setting: Option<&str>) -> Result<NonZeroU32, Failure> {
+/// When the setting is absent, `listen_of` shall return `127.0.0.1:3000`.
+/// When the setting is an address and port, `listen_of` shall return it.
+/// If the setting is not an address and port, then `listen_of` shall refuse with a message naming `TASKS_LISTEN`.
+fn listen_of(setting: Option<&str>) -> Result<SocketAddr, String> {
+    match setting {
+        None => Ok(DEFAULT_LISTEN),
+        Some(text) => text
+            .parse::<SocketAddr>()
+            .map_err(|_unreadable: std::net::AddrParseError| format!("{LISTEN} is {text:?}; it is an address and port such as 127.0.0.1:3000")),
+    }
+}
+
+/// When the setting is absent, `durability_of` shall return `Full`.
+/// When the setting is `full`, `durability_of` shall return `Full`.
+/// When the setting is `normal`, `durability_of` shall return `Normal`.
+/// If the setting is anything else, then `durability_of` shall refuse with a message naming `TASKS_DURABILITY`.
+fn durability_of(setting: Option<&str>) -> Result<Durability, String> {
+    match setting {
+        None | Some("full") => Ok(Durability::Full),
+        Some("normal") => Ok(Durability::Normal),
+        Some(unknown) => Err(format!("{DURABILITY} is {unknown:?}; it is full or normal")),
+    }
+}
+
+/// When the setting is absent, `attempts_of` shall return 5.
+/// When the setting is a whole number of at least 1, `attempts_of` shall return it.
+/// If the setting is 0 or not a whole number, then `attempts_of` shall refuse with a message naming `TASKS_RELAY_ATTEMPTS`.
+fn attempts_of(setting: Option<&str>) -> Result<NonZeroU32, String> {
     match setting {
         None => Ok(DEFAULT_ATTEMPTS),
         Some(text) => text
             .parse::<NonZeroU32>()
-            .map_err(|_unreadable: std::num::ParseIntError| Failure::UnknownAttempts(text.to_string())),
+            .map_err(|_unreadable: std::num::ParseIntError| format!("{ATTEMPTS} is {text:?}; it is a whole number of at least 1")),
     }
 }
 
-fn durability_of(setting: Option<&str>) -> Result<Durability, Failure> {
-    match setting {
-        None | Some("full") => Ok(Durability::Full),
-        Some("normal") => Ok(Durability::Normal),
-        Some(unknown) => Err(Failure::UnknownDurability(unknown.to_string())),
+fn setting(name: &str) -> Result<Option<String>, String> {
+    match env::var(name) {
+        Ok(value) => Ok(Some(value)),
+        Err(VarError::NotPresent) => Ok(None),
+        Err(VarError::NotUnicode(_raw)) => Err(format!("{name} is not valid UTF-8")),
     }
 }
 
-async fn interrupted() {
-    match tokio::signal::ctrl_c().await {
-        Ok(()) => tracing::info!(signal = "SIGINT", "stopping"),
-        Err(error) => tracing::error!(%error, "cannot wait for ctrl-c, stopping"),
-    }
-}
-
-async fn terminated(mut signal: Signal) {
-    let _received: Option<()> = signal.recv().await;
-    tracing::info!(signal = "SIGTERM", "stopping");
-}
-
-async fn either(first: impl Future<Output = ()>, second: impl Future<Output = ()>) {
-    tokio::select! {
-        () = first => (),
-        () = second => (),
-    }
-}
-
-async fn stopped(asked: impl Future<Output = ()>, changes: Changes) {
-    asked.await;
-    changes.stop();
-}
-
-/// When a request has failed, `retry` shall have it wait `RELAY_FIRST_WAIT`, then twice as long after each further failure, and never longer than `RELAY_LONGEST_WAIT`.
+/// When asked, `retry` shall wait 500 ms after the first failure, twice as long after each further one, never longer than 30 s, and lease a claimed entry for 10 s.
 fn retry(attempts: NonZeroU32) -> Retry {
     Retry {
         attempts,
-        first: RELAY_FIRST_WAIT,
-        longest: RELAY_LONGEST_WAIT,
-        lease: RELAY_LEASE,
+        first: FIRST_WAIT_MS,
+        longest: LONGEST_WAIT_MS,
+        lease: LEASE_MS,
     }
 }
 
-/// When asked, `now` shall return the milliseconds since the Unix epoch by the system clock, and the epoch itself if the clock reads earlier.
-fn now() -> Moment {
-    let since: Duration = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or(Duration::ZERO);
-    Moment::ZERO.after(u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
+/// When given a time, `moment` shall return the milliseconds since the Unix epoch.
+/// If the time is before the epoch, then `moment` shall return `Moment::ZERO`.
+fn moment(at: SystemTime) -> Moment {
+    let since: Duration = at.duration_since(UNIX_EPOCH).unwrap_or(Duration::ZERO);
+    Moment::new(u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
 }
 
-/// When started, `relayed` shall make one pass over the outbox, and another after each pause, until it is asked to stop.
-/// If a pass cannot reach the store, then `relayed` shall log the error and pass again after the pause.
-async fn relayed<K, G>(store: &K, gateway: &G, retry: &Retry, every: Duration, clock: impl Fn() -> Moment, asked: impl Future<Output = ()>)
-where
-    K: Journal + Outbox,
-    G: Gateway<FulfilmentRequest, Reply = FulfilmentReply>,
-{
-    let mut asked = pin!(asked);
+struct AlwaysCharged;
+
+impl Gateway<PaymentRequest> for AlwaysCharged {
+    type Reply = ChargeReply;
+
+    /// When asked to perform a charge, `AlwaysCharged` shall answer `Charged`.
+    async fn perform(&self, _entry: EntryId, _stream: &str, _request: &PaymentRequest) -> Result<ChargeReply, GatewayError> {
+        Ok(ChargeReply::Charged)
+    }
+}
+
+async fn passes<K: Store>(store: Arc<K>, retry: Retry, stop: CancellationToken) {
+    let gateway: AlwaysCharged = AlwaysCharged;
+    let consumer: ShipWhenCharged<'_, K> = ShipWhenCharged { store: store.as_ref() };
     loop {
-        match app::relay::<Progress, K, G>(store, gateway, RELAY_BATCH, retry, clock()).await {
+        let now: Moment = moment(SystemTime::now());
+        match app::relay::<Payment, Settle, _, _>(store.as_ref(), &gateway, BATCH, &retry, now).await {
             Ok(performed) => tracing::debug!(performed, "relayed"),
             Err(error) => tracing::error!(?error, "the relay could not reach the store"),
         }
+        match app::consume::<Payment, ShipWhenCharged<'_, K>, _>(store.as_ref(), &consumer, BATCH, &retry, now).await {
+            Ok(consumed) => tracing::debug!(consumed, "consumed"),
+            Err(error) => tracing::error!(?error, "the consumer could not reach the store"),
+        }
         tokio::select! {
-            () = &mut asked => return,
-            () = tokio::time::sleep(every) => (),
+            () = stop.cancelled() => return,
+            () = tokio::time::sleep(PASS_EVERY) => (),
         }
     }
 }
 
-fn relaying(store: Arc<Sqlite>, attempts: NonZeroU32, changes: Changes) -> Result<JoinHandle<()>, Failure> {
-    let runtime: Runtime = Builder::new_current_thread().enable_time().build().map_err(Failure::Relay)?;
-    thread::Builder::new()
-        .name("relay".to_string())
-        .spawn(move || runtime.block_on(relayed(store.as_ref(), &AlwaysInStock, &retry(attempts), RELAY_EVERY, now, changes.stopped())))
-        .map_err(Failure::Relay)
+async fn interrupted(stop: CancellationToken) {
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut signal) => {
+                signal.recv().await;
+            }
+            Err(error) => {
+                tracing::error!(%error, "cannot wait for SIGTERM");
+                std::future::pending::<()>().await;
+            }
+        }
+    };
+    tokio::select! {
+        caught = tokio::signal::ctrl_c() => match caught {
+            Ok(()) => tracing::info!("stopping on ctrl-c"),
+            Err(error) => tracing::error!(%error, "cannot wait for ctrl-c, stopping"),
+        },
+        () = terminate => tracing::info!("stopping on SIGTERM"),
+    }
+    stop.cancel();
 }
 
 struct Settings {
-    database: PathBuf,
-    address: String,
-    durability: Option<String>,
-    attempts: Option<String>,
+    database: String,
+    listen: SocketAddr,
+    durability: Durability,
+    attempts: NonZeroU32,
 }
 
-async fn served(settings: Settings) -> Result<(), Failure> {
-    let durability: Durability = durability_of(settings.durability.as_deref())?;
-    let attempts: NonZeroU32 = attempts_of(settings.attempts.as_deref())?;
-    let changes: Changes = Changes::default();
+fn settings() -> Result<Settings, String> {
+    Ok(Settings {
+        database: database_of(setting(DATABASE)?.as_deref())?,
+        listen: listen_of(setting(LISTEN)?.as_deref())?,
+        durability: durability_of(setting(DURABILITY)?.as_deref())?,
+        attempts: attempts_of(setting(ATTEMPTS)?.as_deref())?,
+    })
+}
+
+async fn served(settings: Settings) -> Result<(), String> {
     let store: Arc<Sqlite> = Arc::new(
-        Sqlite::open(&settings.database, durability)
-            .map_err(Failure::Store)?
-            .on_commit(changes.on_commit()),
+        Sqlite::open(&settings.database, settings.durability)
+            .map_err(|error: ports::StoreError| format!("cannot open the database {:?}: {error:?}", settings.database))?,
     );
-    let routes: Router = router(Arc::clone(&store), changes.clone());
-    let terminate: Signal = signal(SignalKind::terminate()).map_err(Failure::Signal)?;
-    let listener: TcpListener = TcpListener::bind(&settings.address).await.map_err(Failure::Listen)?;
-    tracing::info!(address = %listener.local_addr().map_err(Failure::Listen)?, "listening");
-    let relay: JoinHandle<()> = relaying(store, attempts, changes.clone())?;
-    let serving: Result<(), Failure> = axum::serve(listener, routes)
-        .with_graceful_shutdown(stopped(either(interrupted(), terminated(terminate)), changes.clone()))
+    let listener: TcpListener = TcpListener::bind(settings.listen)
         .await
-        .map_err(Failure::Serve);
-    changes.stop();
-    let relayed: Result<(), Failure> = tokio::task::spawn_blocking(move || relay.join())
+        .map_err(|error: std::io::Error| format!("cannot listen on {}: {error}", settings.listen))?;
+    tracing::info!(address = %settings.listen, "listening");
+    let routes: Router = adapter_http::router(Arc::clone(&store));
+    let stop: CancellationToken = CancellationToken::new();
+    let mut background: JoinSet<()> = JoinSet::new();
+    background.spawn(passes(store, retry(settings.attempts), stop.clone()));
+    let serving: Result<(), String> = axum::serve(listener, routes)
+        .with_graceful_shutdown(interrupted(stop.clone()))
         .await
-        .map_err(|_cancelled: tokio::task::JoinError| Failure::RelayPanicked)
-        .and_then(|joined: thread::Result<()>| joined.map_err(|_panic: Box<dyn std::any::Any + Send>| Failure::RelayPanicked));
-    serving.and(relayed)
+        .map_err(|error: std::io::Error| format!("stopped serving: {error}"));
+    stop.cancel();
+    let mut joined: Result<(), String> = Ok(());
+    loop {
+        let ended: Option<Result<(), JoinError>> = background.join_next().await;
+        match ended {
+            None => return serving.and(joined),
+            Some(Ok(())) => (),
+            Some(Err(error)) => joined = Err(format!("a background task ended abnormally: {error}")),
+        }
+    }
 }
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    tracing_subscriber::fmt().with_writer(io::stderr).with_span_events(FmtSpan::CLOSE).init();
-    let settings: Settings = Settings {
-        database: PathBuf::from(env::var(DATABASE).unwrap_or(DEFAULT_DATABASE.to_string())),
-        address: env::var(LISTEN).unwrap_or(DEFAULT_LISTEN.to_string()),
-        durability: env::var(DURABILITY).ok(),
-        attempts: env::var(ATTEMPTS).ok(),
+    tracing_subscriber::fmt().with_writer(std::io::stderr).init();
+    let outcome: Result<(), String> = match settings() {
+        Ok(settings) => served(settings).await,
+        Err(message) => Err(message),
     };
-    match served(settings).await {
+    match outcome {
         Ok(()) => ExitCode::SUCCESS,
-        Err(failure) => {
-            tracing::error!("{}", explained(&failure));
+        Err(message) => {
+            tracing::error!("{message}");
             ExitCode::FAILURE
         }
     }
@@ -204,94 +222,90 @@ async fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use std::future::{pending, ready};
-
-    use domain::fulfilment::Fulfilment;
-    use domain::payment::{Amount, Authorize, Capture};
-    use ports::{StreamId, Version, View};
-    use tokio::time::timeout;
-
     use super::*;
 
     fn tries(bound: u32) -> NonZeroU32 {
         NonZeroU32::new(bound).expect("at least one attempt")
     }
 
-    fn captured() -> Sqlite {
-        let store: Sqlite = Sqlite::in_memory().expect("opens");
-        let amount: Amount = Amount::new(500).expect("positive");
-        app::handle(&store, &StreamId::new("p-1"), Authorize { amount }).expect("authorized");
-        app::handle(&store, &StreamId::new("p-1"), Capture { amount }).expect("captured");
-        store
-    }
-
-    fn fulfilment(store: &Sqlite) -> (Version, Fulfilment) {
-        store.read(|view: &mut View<'_>| view.state::<Fulfilment>(&StreamId::new("p-1"))).expect("read")
-    }
-
-    #[tokio::test]
-    async fn with_nothing_in_the_outbox_the_relay_stops_when_asked() {
-        let store: Sqlite = Sqlite::in_memory().expect("opens");
-        let stopped: Result<(), tokio::time::error::Elapsed> = timeout(
-            Duration::from_secs(5),
-            relayed(&store, &AlwaysInStock, &retry(tries(3)), Duration::from_secs(3600), || Moment::ZERO, ready(())),
-        )
-        .await;
-        assert_eq!(stopped, Ok(()));
-    }
-
-    #[tokio::test]
-    async fn a_relay_asked_to_stop_at_once_still_makes_one_pass() {
-        let store: Sqlite = captured();
-        relayed(&store, &AlwaysInStock, &retry(tries(3)), Duration::from_secs(3600), || Moment::ZERO, ready(())).await;
-        assert_eq!(fulfilment(&store), (Version::from(2), Fulfilment::Shipping));
-    }
-
-    #[tokio::test]
-    async fn a_relay_left_running_passes_again_until_the_fulfilment_is_done() {
-        let store: Sqlite = captured();
-        relayed(
-            &store,
-            &AlwaysInStock,
-            &retry(tries(3)),
-            Duration::from_millis(1),
-            || Moment::ZERO,
-            tokio::time::sleep(Duration::from_millis(250)),
-        )
-        .await;
-        assert_eq!(fulfilment(&store), (Version::from(3), Fulfilment::Done));
-    }
-
-    #[tokio::test]
-    async fn a_relay_that_is_not_asked_to_stop_keeps_running() {
-        let store: Sqlite = Sqlite::in_memory().expect("opens");
-        assert!(timeout(
-            Duration::from_millis(50),
-            relayed(&store, &AlwaysInStock, &retry(tries(3)), Duration::from_millis(1), || Moment::ZERO, pending())
-        )
-        .await
-        .is_err());
+    #[test]
+    fn the_database_defaults_to_tasks_db() {
+        assert_eq!(database_of(None), Ok("tasks.db".to_string()));
     }
 
     #[test]
-    fn the_relay_gives_a_request_ten_attempts_by_default() {
-        assert_eq!(attempts_of(None).map_err(|failure: Failure| explained(&failure)), Ok(tries(10)));
+    fn a_named_database_is_used() {
+        assert_eq!(database_of(Some("/var/lib/tasks/store.db")), Ok("/var/lib/tasks/store.db".to_string()));
+    }
+
+    #[test]
+    fn an_empty_database_stops_the_start_and_names_the_setting() {
+        assert_eq!(
+            database_of(Some("")),
+            Err("TASKS_DATABASE is empty; it is the path of the database file".to_string())
+        );
+    }
+
+    #[test]
+    fn the_server_listens_on_localhost_3000_by_default() {
+        assert_eq!(listen_of(None), Ok(SocketAddr::from(([127, 0, 0, 1], 3000))));
+    }
+
+    #[test]
+    fn a_named_address_is_listened_on() {
+        assert_eq!(listen_of(Some("0.0.0.0:8080")), Ok(SocketAddr::from(([0, 0, 0, 0], 8080))));
+    }
+
+    #[test]
+    fn an_address_without_a_port_stops_the_start_and_names_the_setting() {
+        assert_eq!(
+            listen_of(Some("127.0.0.1")),
+            Err("TASKS_LISTEN is \"127.0.0.1\"; it is an address and port such as 127.0.0.1:3000".to_string())
+        );
+    }
+
+    #[test]
+    fn durability_defaults_to_full() {
+        assert_eq!(durability_of(None), Ok(Durability::Full));
+    }
+
+    #[test]
+    fn full_is_named() {
+        assert_eq!(durability_of(Some("full")), Ok(Durability::Full));
+    }
+
+    #[test]
+    fn normal_is_named() {
+        assert_eq!(durability_of(Some("normal")), Ok(Durability::Normal));
+    }
+
+    #[test]
+    fn an_unknown_durability_stops_the_start_and_names_the_setting() {
+        assert_eq!(
+            durability_of(Some("fast")),
+            Err("TASKS_DURABILITY is \"fast\"; it is full or normal".to_string())
+        );
+    }
+
+    #[test]
+    fn the_relay_gives_a_request_five_attempts_by_default() {
+        assert_eq!(attempts_of(None), Ok(tries(5)));
     }
 
     #[test]
     fn one_attempt_is_named() {
-        assert_eq!(attempts_of(Some("1")).map_err(|failure: Failure| explained(&failure)), Ok(tries(1)));
+        assert_eq!(attempts_of(Some("1")), Ok(tries(1)));
     }
 
     #[test]
     fn many_attempts_are_named() {
-        assert_eq!(attempts_of(Some("12")).map_err(|failure: Failure| explained(&failure)), Ok(tries(12)));
+        assert_eq!(attempts_of(Some("12")), Ok(tries(12)));
     }
 
     #[test]
     fn no_attempt_at_all_stops_the_start_and_names_the_setting() {
         assert_eq!(
-            attempts_of(Some("0")).map_err(|failure: Failure| explained(&failure)),
+            attempts_of(Some("0")),
             Err("TASKS_RELAY_ATTEMPTS is \"0\"; it is a whole number of at least 1".to_string())
         );
     }
@@ -299,66 +313,40 @@ mod tests {
     #[test]
     fn attempts_that_are_not_a_number_stop_the_start() {
         assert_eq!(
-            attempts_of(Some("many")).map_err(|failure: Failure| explained(&failure)),
+            attempts_of(Some("many")),
             Err("TASKS_RELAY_ATTEMPTS is \"many\"; it is a whole number of at least 1".to_string())
         );
     }
 
     #[test]
-    fn a_failing_request_waits_a_second_and_then_twice_as_long_up_to_five_minutes() {
-        let waits: Retry = retry(tries(10));
+    fn a_failing_request_waits_half_a_second_then_twice_as_long_up_to_thirty_seconds() {
+        let waits: Retry = retry(tries(5));
         assert_eq!(
-            (waits.wait(1), waits.wait(2), waits.wait(10)),
-            (Duration::from_secs(1), Duration::from_secs(2), Duration::from_secs(300))
+            (waits.again(Moment::ZERO, 1), waits.again(Moment::ZERO, 2), waits.again(Moment::ZERO, 20)),
+            (Moment::new(500), Moment::new(1_000), Moment::new(30_000))
         );
     }
 
     #[test]
-    fn the_clock_reads_a_moment_after_the_epoch() {
-        assert!(now() > Moment::ZERO);
+    fn a_claimed_entry_is_leased_for_ten_seconds() {
+        assert_eq!(retry(tries(5)).until(Moment::new(1)), Moment::new(10_001));
+    }
+
+    #[test]
+    fn a_moment_counts_milliseconds_since_the_epoch() {
+        assert_eq!(moment(UNIX_EPOCH + Duration::from_millis(1_500)), Moment::new(1_500));
+    }
+
+    #[test]
+    fn a_time_before_the_epoch_is_the_zero_moment() {
+        assert_eq!(moment(UNIX_EPOCH - Duration::from_secs(1)), Moment::ZERO);
     }
 
     #[tokio::test]
-    async fn the_first_request_to_stop_is_enough() {
-        assert_eq!(timeout(Duration::from_secs(5), either(ready(()), pending())).await, Ok(()));
-    }
-
-    #[tokio::test]
-    async fn the_second_request_to_stop_is_enough() {
-        assert_eq!(timeout(Duration::from_secs(5), either(pending(), ready(()))).await, Ok(()));
-    }
-
-    #[tokio::test]
-    async fn with_no_request_to_stop_the_server_keeps_serving() {
-        assert!(timeout(Duration::from_millis(50), either(pending(), pending())).await.is_err());
-    }
-
-    #[test]
-    fn durability_defaults_to_full() {
-        assert_eq!(durability_of(None).map_err(|failure: Failure| explained(&failure)), Ok(Durability::Full));
-    }
-
-    #[test]
-    fn full_is_named() {
-        assert_eq!(
-            durability_of(Some("full")).map_err(|failure: Failure| explained(&failure)),
-            Ok(Durability::Full)
-        );
-    }
-
-    #[test]
-    fn normal_is_named() {
-        assert_eq!(
-            durability_of(Some("normal")).map_err(|failure: Failure| explained(&failure)),
-            Ok(Durability::Normal)
-        );
-    }
-
-    #[test]
-    fn an_unknown_durability_stops_the_start_and_names_the_setting() {
-        assert_eq!(
-            durability_of(Some("fast")).map_err(|failure: Failure| explained(&failure)),
-            Err("TASKS_DURABILITY is \"fast\"; it is full or normal".to_string())
-        );
+    async fn the_fake_gateway_charges_every_request() {
+        let request: PaymentRequest = PaymentRequest::Charge {
+            amount: domain::payment::Amount::new(500).expect("positive"),
+        };
+        assert_eq!(AlwaysCharged.perform(EntryId::new(1), "p-1", &request).await, Ok(ChargeReply::Charged));
     }
 }

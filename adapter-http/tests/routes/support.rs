@@ -1,23 +1,26 @@
-pub use std::cell::RefCell;
-pub use std::io;
-pub use std::sync::atomic::{AtomicUsize, Ordering};
-pub use std::sync::{Arc, Mutex, Once};
-pub use std::thread::{self, ThreadId};
-pub use std::time::Duration;
+use std::cell::RefCell;
+use std::io;
+use std::sync::{Arc, Once};
 
-pub use adapter_http::{router, Changes, BODY_LIMIT};
-pub use adapter_sqlite::Sqlite;
-pub use axum::body::Body;
-pub use axum::http::{Request, StatusCode};
-pub use axum::response::Response;
-pub use axum::Router;
-pub use domain::fulfilment::Fulfilment;
-pub use domain::payment::{Amount, DeclineReason, Payment};
-pub use domain::task::{Tally, Task, Title};
-pub use http_body_util::BodyExt;
-pub use ports::{Journal, Position, StoreError, StreamId, Unit, View};
-pub use tower::ServiceExt;
-pub use tracing_subscriber::fmt::format::FmtSpan;
+use adapter_http::{router, IDEMPOTENCY_KEY};
+use adapter_sqlite::Sqlite;
+use axum::body::Body;
+use axum::http::request::Builder;
+use axum::http::{HeaderMap, Method, Request, StatusCode};
+use axum::response::Response;
+use axum::Router;
+use domain::contact::{Contact, ContactId, Name};
+use http_body_util::BodyExt;
+use ports::store::{Entry, EntryKind, RawCommit, RawCommitted, Store, StoredState};
+use ports::{ContactError, ContactView, Contacts, EntryId, Moment, StoreError, Version};
+use serde_json::{json, Value};
+use tower::ServiceExt;
+use tracing_subscriber::fmt::format::FmtSpan;
+
+pub const KEY: &str = IDEMPOTENCY_KEY;
+pub const A: &str = "00000000-0000-4000-8000-00000000000a";
+pub const B: &str = "00000000-0000-4000-8000-00000000000b";
+pub const C: &str = "00000000-0000-4000-8000-00000000000c";
 
 pub struct Service {
     pub store: Arc<Sqlite>,
@@ -25,32 +28,97 @@ pub struct Service {
 }
 
 pub fn service() -> Service {
-    let changes: Changes = Changes::default();
-    let store: Arc<Sqlite> = Arc::new(Sqlite::in_memory().expect("opens").on_commit(changes.on_commit()));
-    let router: Router = router(Arc::clone(&store), changes);
+    let store: Arc<Sqlite> = Arc::new(Sqlite::in_memory().expect("open an in-memory database"));
+    let router: Router = router(Arc::clone(&store));
     Service { store, router }
 }
 
-pub fn get(path: &str) -> Request<Body> {
-    Request::builder().uri(path).body(Body::empty()).expect("request")
+pub struct Reply {
+    pub status: StatusCode,
+    pub headers: HeaderMap,
+    pub body: Value,
 }
 
-pub fn post(path: &str, body: String) -> Request<Body> {
-    Request::builder()
-        .method("POST")
-        .uri(path)
-        .header("content-type", "application/x-www-form-urlencoded")
-        .body(Body::from(body))
-        .expect("request")
+pub async fn send(router: &Router, method: Method, path: &str, headers: &[(&str, &str)], body: Option<Value>) -> Reply {
+    LOGGING.call_once(log_to_the_calling_thread);
+    let request: Builder = headers
+        .iter()
+        .fold(Request::builder().method(method).uri(path), |request: Builder, (name, value): &(&str, &str)| {
+            request.header(*name, *value)
+        });
+    let request: Request<Body> = match body {
+        Some(body) => request
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .expect("request"),
+        None => request.body(Body::empty()).expect("request"),
+    };
+    let response: Response = router.clone().oneshot(request).await.expect("answered");
+    let status: StatusCode = response.status();
+    let headers: HeaderMap = response.headers().clone();
+    let bytes: Vec<u8> = response.into_body().collect().await.expect("body").to_bytes().to_vec();
+    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    Reply { status, headers, body }
+}
+
+pub async fn raw(router: &Router, method: Method, path: &str, headers: &[(&str, &str)], body: &str) -> Reply {
+    LOGGING.call_once(log_to_the_calling_thread);
+    let request: Request<Body> = headers
+        .iter()
+        .fold(Request::builder().method(method).uri(path), |request: Builder, (name, value): &(&str, &str)| {
+            request.header(*name, *value)
+        })
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .expect("request");
+    let response: Response = router.clone().oneshot(request).await.expect("answered");
+    let status: StatusCode = response.status();
+    let headers: HeaderMap = response.headers().clone();
+    Reply {
+        status,
+        headers,
+        body: Value::Null,
+    }
+}
+
+pub async fn create_contact(router: &Router, key: &str, name: &str, email: &str) -> Reply {
+    send(router, Method::POST, "/contacts", &[(KEY, key)], Some(json!({ "name": name, "email": email }))).await
+}
+
+pub async fn add_task(router: &Router, key: &str, title: &str) -> Reply {
+    send(router, Method::POST, "/tasks", &[(KEY, key)], Some(json!({ "title": title }))).await
+}
+
+pub async fn complete_task(router: &Router, id: &str, headers: &[(&str, &str)]) -> Reply {
+    send(router, Method::POST, &format!("/tasks/{id}/complete"), headers, None).await
+}
+
+pub async fn authorize(router: &Router, key: &str, cents: u64) -> Reply {
+    send(router, Method::POST, "/payments", &[(KEY, key)], Some(json!({ "amount_cents": cents }))).await
+}
+
+pub async fn capture(router: &Router, id: &str, cents: u64) -> Reply {
+    send(
+        router,
+        Method::POST,
+        &format!("/payments/{id}/capture"),
+        &[],
+        Some(json!({ "amount_cents": cents })),
+    )
+    .await
+}
+
+pub async fn get(router: &Router, path: &str) -> Reply {
+    send(router, Method::GET, path, &[], None).await
 }
 
 thread_local! {
     static LOG: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
 }
 
-pub static LOGGING: Once = Once::new();
+static LOGGING: Once = Once::new();
 
-pub struct ThreadLog;
+struct ThreadLog;
 
 impl io::Write for ThreadLog {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
@@ -63,9 +131,10 @@ impl io::Write for ThreadLog {
     }
 }
 
-pub fn log_to_the_calling_thread() {
+fn log_to_the_calling_thread() {
     tracing_subscriber::fmt()
         .with_writer(|| ThreadLog)
+        .with_ansi(false)
         .without_time()
         .with_span_events(FmtSpan::CLOSE)
         .init();
@@ -75,167 +144,122 @@ pub fn logged() -> String {
     LOG.with_borrow(|log: &Vec<u8>| String::from_utf8(log.clone()).expect("utf-8"))
 }
 
-pub async fn send(router: &Router, request: Request<Body>) -> Response {
-    LOGGING.call_once(log_to_the_calling_thread);
-    router.clone().oneshot(request).await.expect("answered")
+pub fn served<K: Store + Contacts + 'static>(store: K) -> Router {
+    router(Arc::new(store))
 }
 
-pub async fn add(service: &Service, title: &str) -> StatusCode {
-    send(&service.router, post("/tasks", format!("title={title}"))).await.status()
-}
+pub struct Failing(pub StoreError);
 
-pub fn open(service: &Service) -> Vec<String> {
-    app::tasks::open_tasks(service.store.as_ref())
-        .expect("queried")
-        .into_iter()
-        .map(|(_id, title): (StreamId<Task>, Title)| title.as_str().to_string())
-        .collect()
-}
+impl Store for Failing {
+    async fn load(&self, _lifecycle: &'static str, _stream: &str) -> Result<Option<StoredState>, StoreError> {
+        Err(self.0.clone())
+    }
 
-pub fn first_id(service: &Service) -> String {
-    app::tasks::open_tasks(service.store.as_ref())
-        .expect("queried")
-        .into_iter()
-        .map(|(id, _title): (StreamId<Task>, Title)| id.as_str().to_string())
-        .next()
-        .expect("one open task")
-}
+    async fn states(&self, _lifecycle: &'static str) -> Result<Vec<(String, StoredState)>, StoreError> {
+        Err(self.0.clone())
+    }
 
-pub async fn complete(service: &Service, id: &str) -> Response {
-    send(&service.router, post(&format!("/tasks/{id}/complete"), String::new())).await
-}
+    async fn repeated(&self, _key: &str) -> Result<Option<Version>, StoreError> {
+        Err(self.0.clone())
+    }
 
-pub fn keyed(path: &str, key: &str, body: &str) -> Request<Body> {
-    Request::builder()
-        .method("POST")
-        .uri(path)
-        .header("content-type", "application/x-www-form-urlencoded")
-        .header("idempotency-key", key)
-        .body(Body::from(body.to_string()))
-        .expect("request")
-}
+    async fn commit(&self, _commit: RawCommit) -> Result<RawCommitted, StoreError> {
+        Err(self.0.clone())
+    }
 
-pub async fn authorize(service: &Service, amount: &str) -> Response {
-    send(&service.router, post("/payments", format!("amount={amount}"))).await
-}
+    async fn claim(&self, _lifecycle: &'static str, _kind: EntryKind, _limit: usize, _now: Moment, _until: Moment) -> Result<Vec<Entry>, StoreError> {
+        Err(self.0.clone())
+    }
 
-pub fn payments(service: &Service) -> Vec<(StreamId<Payment>, Payment)> {
-    service.store.read(|view: &mut View<'_>| view.states::<Payment>()).expect("read")
-}
+    async fn done(&self, _entry: EntryId) -> Result<(), StoreError> {
+        Err(self.0.clone())
+    }
 
-pub fn first_payment(service: &Service) -> String {
-    payments(service)
-        .into_iter()
-        .map(|(id, _payment): (StreamId<Payment>, Payment)| id.as_str().to_string())
-        .next()
-        .expect("one payment")
-}
+    async fn failed(&self, _entry: EntryId, _again: Moment) -> Result<(), StoreError> {
+        Err(self.0.clone())
+    }
 
-pub async fn capture(service: &Service, id: &str, amount: &str) -> Response {
-    send(&service.router, post(&format!("/payments/{id}/capture"), format!("amount={amount}"))).await
-}
-
-pub fn cents(value: u64) -> Amount {
-    Amount::new(value).expect("positive")
-}
-
-pub async fn text(response: Response) -> String {
-    let bytes: Vec<u8> = response.into_body().collect().await.expect("body").to_bytes().to_vec();
-    String::from_utf8(bytes).expect("utf-8")
-}
-
-pub async fn frame(body: &mut Body) -> String {
-    let data: Vec<u8> = tokio::time::timeout(Duration::from_secs(5), body.frame())
-        .await
-        .expect("a frame within five seconds")
-        .expect("an open stream")
-        .expect("a readable frame")
-        .into_data()
-        .expect("a data frame")
-        .to_vec();
-    String::from_utf8(data).expect("utf-8")
-}
-
-pub async fn first_frame(service: &Service) -> String {
-    frame(&mut send(&service.router, get("/events")).await.into_body()).await
-}
-
-pub struct Witness {
-    pub store: Sqlite,
-    pub threads: Mutex<Vec<ThreadId>>,
-}
-
-impl Witness {
-    pub fn note(&self) {
-        self.threads.lock().expect("unpoisoned").push(thread::current().id());
+    async fn park(&self, _entry: EntryId, _cause: &str) -> Result<(), StoreError> {
+        Err(self.0.clone())
     }
 }
 
-impl Journal for Witness {
-    fn write<T>(&self, work: impl FnOnce(&mut Unit<'_>) -> Result<T, StoreError>) -> Result<T, StoreError> {
-        self.note();
-        self.store.write(work)
+impl Contacts for Failing {
+    async fn create_contact(&self, _id: &ContactId, _contact: &Contact) -> Result<Version, ContactError> {
+        Err(ContactError::Store(self.0.clone()))
     }
 
-    fn read<T>(&self, work: impl FnOnce(&mut View<'_>) -> Result<T, StoreError>) -> Result<T, StoreError> {
-        self.note();
-        self.store.read(work)
-    }
-}
-
-pub fn witness() -> (Arc<Witness>, Router) {
-    let witness: Arc<Witness> = Arc::new(Witness {
-        store: Sqlite::in_memory().expect("opens"),
-        threads: Mutex::new(Vec::new()),
-    });
-    let router: Router = router(Arc::clone(&witness), Changes::default());
-    (witness, router)
-}
-
-pub fn calls_and_calls_on_this_thread(witness: &Witness) -> (usize, usize) {
-    let here: ThreadId = thread::current().id();
-    let threads: Vec<ThreadId> = witness.threads.lock().expect("unpoisoned").clone();
-    (threads.len(), threads.iter().filter(|thread: &&ThreadId| **thread == here).count())
-}
-
-pub struct Broken;
-
-impl Journal for Broken {
-    fn write<T>(&self, _work: impl FnOnce(&mut Unit<'_>) -> Result<T, StoreError>) -> Result<T, StoreError> {
-        Err(StoreError::Unavailable { cause: "injected".to_string() })
+    async fn rename_contact(&self, _id: &ContactId, _read: Version, _name: &Name) -> Result<Version, ContactError> {
+        Err(ContactError::Store(self.0.clone()))
     }
 
-    fn read<T>(&self, _work: impl FnOnce(&mut View<'_>) -> Result<T, StoreError>) -> Result<T, StoreError> {
-        Err(StoreError::Unavailable { cause: "injected".to_string() })
+    async fn delete_contact(&self, _id: &ContactId, _read: Version) -> Result<(), ContactError> {
+        Err(ContactError::Store(self.0.clone()))
+    }
+
+    async fn contact(&self, _id: &ContactId) -> Result<Option<ContactView>, StoreError> {
+        Err(self.0.clone())
+    }
+
+    async fn contacts(&self) -> Result<Vec<ContactView>, StoreError> {
+        Err(self.0.clone())
     }
 }
 
-pub struct Exhausted {
-    pub store: Sqlite,
-    pub reads_left: AtomicUsize,
+pub struct Contending;
+
+impl Store for Contending {
+    async fn load(&self, _lifecycle: &'static str, _stream: &str) -> Result<Option<StoredState>, StoreError> {
+        Ok(None)
+    }
+
+    async fn states(&self, _lifecycle: &'static str) -> Result<Vec<(String, StoredState)>, StoreError> {
+        Ok(Vec::new())
+    }
+
+    async fn repeated(&self, _key: &str) -> Result<Option<Version>, StoreError> {
+        Ok(None)
+    }
+
+    async fn commit(&self, _commit: RawCommit) -> Result<RawCommitted, StoreError> {
+        Ok(RawCommitted::Conflict)
+    }
+
+    async fn claim(&self, _lifecycle: &'static str, _kind: EntryKind, _limit: usize, _now: Moment, _until: Moment) -> Result<Vec<Entry>, StoreError> {
+        Ok(Vec::new())
+    }
+
+    async fn done(&self, _entry: EntryId) -> Result<(), StoreError> {
+        Ok(())
+    }
+
+    async fn failed(&self, _entry: EntryId, _again: Moment) -> Result<(), StoreError> {
+        Ok(())
+    }
+
+    async fn park(&self, _entry: EntryId, _cause: &str) -> Result<(), StoreError> {
+        Ok(())
+    }
 }
 
-impl Journal for Exhausted {
-    fn write<T>(&self, work: impl FnOnce(&mut Unit<'_>) -> Result<T, StoreError>) -> Result<T, StoreError> {
-        self.store.write(work)
+impl Contacts for Contending {
+    async fn create_contact(&self, _id: &ContactId, _contact: &Contact) -> Result<Version, ContactError> {
+        Err(ContactError::Conflict)
     }
 
-    fn read<T>(&self, work: impl FnOnce(&mut View<'_>) -> Result<T, StoreError>) -> Result<T, StoreError> {
-        self.reads_left
-            .try_update(Ordering::SeqCst, Ordering::SeqCst, |left: usize| left.checked_sub(1))
-            .map_err(|_none_left: usize| StoreError::Unavailable { cause: "injected".to_string() })?;
-        self.store.read(work)
-    }
-}
-
-pub struct Panicking;
-
-impl Journal for Panicking {
-    fn write<T>(&self, _work: impl FnOnce(&mut Unit<'_>) -> Result<T, StoreError>) -> Result<T, StoreError> {
-        panic!("injected")
+    async fn rename_contact(&self, _id: &ContactId, _read: Version, _name: &Name) -> Result<Version, ContactError> {
+        Err(ContactError::Conflict)
     }
 
-    fn read<T>(&self, _work: impl FnOnce(&mut View<'_>) -> Result<T, StoreError>) -> Result<T, StoreError> {
-        panic!("injected")
+    async fn delete_contact(&self, _id: &ContactId, _read: Version) -> Result<(), ContactError> {
+        Err(ContactError::Conflict)
+    }
+
+    async fn contact(&self, _id: &ContactId) -> Result<Option<ContactView>, StoreError> {
+        Ok(None)
+    }
+
+    async fn contacts(&self) -> Result<Vec<ContactView>, StoreError> {
+        Ok(Vec::new())
     }
 }

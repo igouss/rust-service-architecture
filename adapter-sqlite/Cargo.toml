@@ -9,12 +9,14 @@ role = "driven-adapter"
 context = "example"
 
 [dependencies]
+domain = { path = "../domain" }
 ports = { path = "../ports" }
 rusqlite = { workspace = true }
+tokio = { workspace = true, features = ["rt"] }
 
 [dev-dependencies]
-domain = { path = "../domain" }
-serde = { workspace = true }
+ports = { path = "../ports", features = ["test-util"] }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
 
 [lints]
 workspace = true

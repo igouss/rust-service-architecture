@@ -12,6 +12,10 @@ context = "example"
 domain = { path = "../domain" }
 serde = { workspace = true }
 serde_json = { workspace = true }
+tokio = { workspace = true, optional = true, features = ["macros"] }
+
+[features]
+test-util = ["dep:tokio"]
 
 [lints]
 workspace = true

@@ -1,172 +1,82 @@
 format: 1
-requirements[72]{id,verification}:
+requirements[40]{id,verification}:
   arch-06ys,test
   arch-0bd,test
   arch-0bz,test
   arch-0d2,exempt
-  arch-0ev,exempt
   arch-0id,test
   arch-0yc,test
-  arch-1bmf,exempt
   arch-1do9,test
   arch-1q6,test
+  arch-1xwe,test
   arch-22kr,test
-  arch-30c,test
+  arch-2auf,exempt
   arch-3q8,test
   arch-4xd,test
   arch-4za,test
   arch-59ap,test
   arch-5mh,test
   arch-68v,exempt
-  arch-783,test
-  arch-7h52,test
-  arch-7iz,exempt
-  arch-7k8,test
+  arch-6phf,test
   arch-844,test
-  arch-9k6q,test
-  arch-9ln,test
-  arch-9q4,test
-  arch-a2v,exempt
-  arch-a90r,test
   arch-ajd,exempt
   arch-bim,test
   arch-blp,test
   arch-btw1,test
-  arch-cn9,test
   arch-dn0,exempt
   arch-dohm,test
-  arch-e5eb,exempt
+  arch-eeyh,test
   arch-f5d,test
-  arch-fdo,exempt
-  arch-fh9,test
-  arch-fif,exempt
-  arch-goru,exempt
-  arch-h1j,test
-  arch-hbw,test
-  arch-iv3d,test
+  arch-fdo,test
+  arch-fif,test
   arch-izj,test
   arch-j0k,test
-  arch-jbno,test
-  arch-jwo4,test
   arch-jxh,test
-  arch-kpb,exempt
-  arch-m3z,exempt
-  arch-m7du,test
-  arch-mov6,exempt
-  arch-nf8v,test
-  arch-oif,test
-  arch-pcn,exempt
-  arch-qoy,test
-  arch-qve,exempt
-  arch-ruz9,test
-  arch-s6q,test
-  arch-saq,exempt
   arch-tsu,test
-  arch-tx8f,test
   arch-u8nl,test
-  arch-v1q,exempt
-  arch-v9j1,test
-  arch-w0v,exempt
-  arch-wmwy,test
-  arch-wp0,test
+  arch-v16v,exempt
+  arch-w0v,test
   arch-yod,exempt
   arch-yr1,test
+  arch-z6nk,test
   arch-zhm,test
-criteria[85]{id,requirement}:
+criteria[38]{id,requirement}:
   arch-06ys.1,arch-06ys
   arch-0bd.1,arch-0bd
-  arch-0bd.2,arch-0bd
   arch-0bz.1,arch-0bz
   arch-0id.1,arch-0id
-  arch-0yc.1,arch-0yc
+  arch-0yc.4,arch-0yc
   arch-1do9.4,arch-1do9
   arch-1q6.1,arch-1q6
-  arch-22kr.5,arch-22kr
-  arch-22kr.8,arch-22kr
-  arch-30c.1,arch-30c
-  arch-30c.2,arch-30c
-  arch-30c.4,arch-30c
+  arch-1xwe.1,arch-1xwe
   arch-3q8.1,arch-3q8
-  arch-3q8.2,arch-3q8
   arch-4xd.1,arch-4xd
-  arch-4xd.2,arch-4xd
   arch-4za.1,arch-4za
-  arch-59ap.1,arch-59ap
   arch-59ap.2,arch-59ap
   arch-5mh.1,arch-5mh
-  arch-783.1,arch-783
-  arch-7h52.1,arch-7h52
-  arch-7h52.2,arch-7h52
-  arch-7h52.3,arch-7h52
-  arch-7h52.4,arch-7h52
-  arch-7h52.5,arch-7h52
-  arch-7h52.6,arch-7h52
-  arch-7k8.1,arch-7k8
+  arch-5mh.3,arch-5mh
+  arch-6phf.1,arch-6phf
   arch-844.1,arch-844
-  arch-9k6q.1,arch-9k6q
-  arch-9k6q.2,arch-9k6q
-  arch-9ln.1,arch-9ln
-  arch-9q4.1,arch-9q4
-  arch-a90r.1,arch-a90r
   arch-bim.1,arch-bim
-  arch-blp.1,arch-blp
   arch-blp.2,arch-blp
   arch-btw1.1,arch-btw1
   arch-btw1.2,arch-btw1
-  arch-cn9.1,arch-cn9
+  arch-btw1.3,arch-btw1
   arch-dohm.1,arch-dohm
-  arch-dohm.2,arch-dohm
-  arch-dohm.3,arch-dohm
   arch-dohm.4,arch-dohm
+  arch-eeyh.1,arch-eeyh
   arch-f5d.1,arch-f5d
-  arch-f5d.2,arch-f5d
-  arch-fh9.1,arch-fh9
-  arch-h1j.1,arch-h1j
-  arch-hbw.1,arch-hbw
-  arch-iv3d.1,arch-iv3d
-  arch-iv3d.2,arch-iv3d
-  arch-izj.1,arch-izj
+  arch-fdo.2,arch-fdo
+  arch-fdo.3,arch-fdo
   arch-izj.2,arch-izj
   arch-j0k.1,arch-j0k
-  arch-jbno.1,arch-jbno
-  arch-jbno.2,arch-jbno
-  arch-jwo4.3,arch-jwo4
   arch-jxh.1,arch-jxh
   arch-jxh.2,arch-jxh
-  arch-m7du.1,arch-m7du
-  arch-m7du.2,arch-m7du
-  arch-m7du.3,arch-m7du
-  arch-m7du.5,arch-m7du
-  arch-m7du.6,arch-m7du
-  arch-m7du.8,arch-m7du
-  arch-nf8v.2,arch-nf8v
-  arch-oif.1,arch-oif
-  arch-oif.2,arch-oif
-  arch-qoy.1,arch-qoy
-  arch-ruz9.5,arch-ruz9
-  arch-s6q.1,arch-s6q
   arch-tsu.1,arch-tsu
-  arch-tx8f.1,arch-tx8f
-  arch-tx8f.2,arch-tx8f
   arch-u8nl.1,arch-u8nl
-  arch-v9j1.1,arch-v9j1
-  arch-v9j1.2,arch-v9j1
-  arch-v9j1.3,arch-v9j1
-  arch-wmwy.1,arch-wmwy
-  arch-wp0.1,arch-wp0
   arch-yr1.1,arch-yr1
+  arch-z6nk.1,arch-z6nk
   arch-zhm.1,arch-zhm
   arch-zhm.2,arch-zhm
   arch-zhm.3,arch-zhm
-criteria_exempt[11]{id,requirement,reason}:
-  arch-68v.1,arch-68v,"review only (T4); no gate is built"
-  arch-7iz.1,arch-7iz,"review only (T4); no gate is built"
-  arch-a2v.1,arch-a2v,"review only (T4); no gate is built"
-  arch-dn0.1,arch-dn0,"review only (T4); no gate is built"
-  arch-fdo.1,arch-fdo,"review only (T4); no gate is built"
-  arch-kpb.1,arch-kpb,"review only (T4); no gate is built"
-  arch-m3z.1,arch-m3z,"review only (T4); no gate is built"
-  arch-pcn.1,arch-pcn,"review only (T4); no gate is built"
-  arch-saq.1,arch-saq,"review only (T4); no gate is built"
-  arch-v1q.1,arch-v1q,"review only (T4); no gate is built"
-  arch-yod.1,arch-yod,"review only (T4); no gate is built"
+criteria_exempt[0]{id,requirement,reason}:

@@ -1,8 +1,12 @@
-#![allow(clippy::expect_used, clippy::panic)]
+#![allow(clippy::expect_used)]
 
-use domain::fulfilment::{Fulfilment, FulfilmentEvent, FulfilmentRequest};
-use domain::payment::{Amount, DeclineReason, Payment, PaymentEvent, PaymentRefusal};
-use domain::task::{Tally, Task, TaskEvent, TaskRefusal, Title};
+use std::fmt::Debug;
+
+use domain::contact::{Contact, ContactId, Email, Name};
+use domain::payment::{Amount, Failure, Payment, PaymentEvent, PaymentRequest};
+use domain::shipment::{Shipment, ShipmentEvent};
+use domain::task::{Task, TaskEvent, Title};
+use domain::Id;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
@@ -14,20 +18,56 @@ fn loaded<T: DeserializeOwned>(text: &str) -> T {
     serde_json::from_str(text).expect("decodes")
 }
 
-fn title(text: &str) -> Title {
-    Title::new(text).expect("a title")
-}
-
-fn cents(value: u64) -> Amount {
-    Amount::new(value).expect("positive")
+fn refused<T: DeserializeOwned>(text: &str) -> bool {
+    serde_json::from_str::<T>(text).is_err()
 }
 
 #[track_caller]
-fn pinned<T: Serialize>(value: &T, form: fn(&T) -> &'static str) {
-    assert_eq!(stored(value), form(value));
+fn pinned<T: Serialize + DeserializeOwned + PartialEq + Debug + Clone>(value: &T, form: fn(&T) -> &'static str) {
+    assert_eq!((stored(value), loaded::<T>(form(value))), (form(value).to_string(), value.clone()));
 }
 
-fn task(state: &Task) -> &'static str {
+fn title() -> Title {
+    Title::new("t").expect("a title")
+}
+
+fn cents() -> Amount {
+    Amount::new(500).expect("positive")
+}
+
+fn name() -> Name {
+    Name::new("Ada").expect("a name")
+}
+
+fn email() -> Email {
+    Email::new("ada@example.com").expect("an email")
+}
+
+fn title_form(_title: &Title) -> &'static str {
+    r#""t""#
+}
+
+fn amount_form(_amount: &Amount) -> &'static str {
+    "500"
+}
+
+fn name_form(_name: &Name) -> &'static str {
+    r#""Ada""#
+}
+
+fn email_form(_email: &Email) -> &'static str {
+    r#""ada@example.com""#
+}
+
+fn contact_form(_contact: &Contact) -> &'static str {
+    r#"{"name":"Ada","email":"ada@example.com"}"#
+}
+
+fn id_form(_id: &ContactId) -> &'static str {
+    r#""c-1""#
+}
+
+fn task_form(state: &Task) -> &'static str {
     match state {
         Task::Absent => r#""Absent""#,
         Task::Open { .. } => r#"{"Open":{"title":"t"}}"#,
@@ -35,171 +75,230 @@ fn task(state: &Task) -> &'static str {
     }
 }
 
-fn task_event(event: &TaskEvent) -> &'static str {
+fn task_event_form(event: &TaskEvent) -> &'static str {
     match event {
         TaskEvent::Added { .. } => r#"{"Added":{"title":"t"}}"#,
         TaskEvent::Completed => r#""Completed""#,
     }
 }
 
-fn task_refusal(refusal: &TaskRefusal) -> &'static str {
-    match refusal {
-        TaskRefusal::AlreadyExists => r#""AlreadyExists""#,
-        TaskRefusal::Absent => r#""Absent""#,
-        TaskRefusal::AlreadyDone => r#""AlreadyDone""#,
+fn failure_form(failure: &Failure) -> &'static str {
+    match failure {
+        Failure::Declined => r#""Declined""#,
+        Failure::Undeliverable => r#""Undeliverable""#,
     }
 }
 
-fn tally(_row: &Tally) -> &'static str {
-    r#"{"open":1,"done":2}"#
-}
-
-fn payment(state: &Payment) -> &'static str {
+fn payment_form(state: &Payment) -> &'static str {
     match state {
         Payment::Absent => r#""Absent""#,
         Payment::Authorized { .. } => r#"{"Authorized":{"amount":500}}"#,
-        Payment::Captured { .. } => r#"{"Captured":{"amount":500}}"#,
-        Payment::Declined { .. } => r#"{"Declined":{"reason":"ExceedsAuthorization"}}"#,
+        Payment::Charging { .. } => r#"{"Charging":{"amount":500}}"#,
+        Payment::Charged { .. } => r#"{"Charged":{"amount":500}}"#,
+        Payment::Failed { .. } => r#"{"Failed":{"amount":500,"failure":"Declined"}}"#,
     }
 }
 
-fn payment_event(event: &PaymentEvent) -> &'static str {
+fn payment_event_form(event: &PaymentEvent) -> &'static str {
     match event {
         PaymentEvent::Authorized { .. } => r#"{"Authorized":{"amount":500}}"#,
-        PaymentEvent::Captured { .. } => r#"{"Captured":{"amount":500}}"#,
-        PaymentEvent::Declined { .. } => r#"{"Declined":{"reason":"ExceedsAuthorization"}}"#,
+        PaymentEvent::ChargeRequested { .. } => r#"{"ChargeRequested":{"amount":500}}"#,
+        PaymentEvent::Charged => r#""Charged""#,
+        PaymentEvent::Failed { .. } => r#"{"Failed":{"failure":"Declined"}}"#,
     }
 }
 
-fn payment_refusal(refusal: &PaymentRefusal) -> &'static str {
-    match refusal {
-        PaymentRefusal::AlreadyAuthorized => r#""AlreadyAuthorized""#,
-        PaymentRefusal::NotAuthorized => r#""NotAuthorized""#,
-    }
-}
-
-fn decline_reason(reason: &DeclineReason) -> &'static str {
-    match reason {
-        DeclineReason::ExceedsAuthorization => r#""ExceedsAuthorization""#,
-    }
-}
-
-fn fulfilment(state: &Fulfilment) -> &'static str {
-    match state {
-        Fulfilment::Idle => r#""Idle""#,
-        Fulfilment::Reserving => r#""Reserving""#,
-        Fulfilment::Shipping => r#""Shipping""#,
-        Fulfilment::Done => r#""Done""#,
-        Fulfilment::Abandoned => r#""Abandoned""#,
-    }
-}
-
-fn fulfilment_event(event: &FulfilmentEvent) -> &'static str {
-    match event {
-        FulfilmentEvent::ReservationRequested => r#""ReservationRequested""#,
-        FulfilmentEvent::ShipmentRequested => r#""ShipmentRequested""#,
-        FulfilmentEvent::Completed => r#""Completed""#,
-        FulfilmentEvent::Abandoned => r#""Abandoned""#,
-    }
-}
-
-fn fulfilment_request(request: &FulfilmentRequest) -> &'static str {
+fn payment_request_form(request: &PaymentRequest) -> &'static str {
     match request {
-        FulfilmentRequest::ReserveStock => r#""ReserveStock""#,
-        FulfilmentRequest::Ship => r#""Ship""#,
+        PaymentRequest::Charge { .. } => r#"{"Charge":{"amount":500}}"#,
+    }
+}
+
+fn shipment_form(state: &Shipment) -> &'static str {
+    match state {
+        Shipment::Absent => r#""Absent""#,
+        Shipment::Shipped => r#""Shipped""#,
+    }
+}
+
+fn shipment_event_form(event: &ShipmentEvent) -> &'static str {
+    match event {
+        ShipmentEvent::Shipped => r#""Shipped""#,
     }
 }
 
 #[test]
-fn task_events_keep_their_stored_form() {
-    pinned(&TaskEvent::Added { title: title("t") }, task_event);
-    pinned(&TaskEvent::Completed, task_event);
+fn title_keeps_its_encoding() {
+    pinned(&title(), title_form);
 }
 
 #[test]
-fn task_states_keep_their_stored_form() {
-    pinned(&Task::Absent, task);
-    pinned(&Task::Open { title: title("t") }, task);
-    pinned(&Task::Done { title: title("t") }, task);
+fn amount_keeps_its_encoding() {
+    pinned(&cents(), amount_form);
 }
 
 #[test]
-fn task_refusals_and_tally_keep_their_stored_form() {
-    pinned(&TaskRefusal::AlreadyExists, task_refusal);
-    pinned(&TaskRefusal::Absent, task_refusal);
-    pinned(&TaskRefusal::AlreadyDone, task_refusal);
-    pinned(&Tally { open: 1, done: 2 }, tally);
+fn name_keeps_its_encoding() {
+    pinned(&name(), name_form);
 }
 
 #[test]
-fn payment_events_keep_their_stored_form() {
-    pinned(&PaymentEvent::Authorized { amount: cents(500) }, payment_event);
-    pinned(&PaymentEvent::Captured { amount: cents(500) }, payment_event);
+fn email_keeps_its_encoding() {
+    pinned(&email(), email_form);
+}
+
+#[test]
+fn contact_keeps_its_encoding() {
+    pinned(&Contact { name: name(), email: email() }, contact_form);
+}
+
+#[test]
+fn id_keeps_its_encoding() {
+    pinned(&Id::<Contact>::new("c-1"), id_form);
+}
+
+#[test]
+fn task_absent_keeps_its_encoding() {
+    pinned(&Task::Absent, task_form);
+}
+
+#[test]
+fn task_open_keeps_its_encoding() {
+    pinned(&Task::Open { title: title() }, task_form);
+}
+
+#[test]
+fn task_done_keeps_its_encoding() {
+    pinned(&Task::Done { title: title() }, task_form);
+}
+
+#[test]
+fn task_event_added_keeps_its_encoding() {
+    pinned(&TaskEvent::Added { title: title() }, task_event_form);
+}
+
+#[test]
+fn task_event_completed_keeps_its_encoding() {
+    pinned(&TaskEvent::Completed, task_event_form);
+}
+
+#[test]
+fn failure_declined_keeps_its_encoding() {
+    pinned(&Failure::Declined, failure_form);
+}
+
+#[test]
+fn failure_undeliverable_keeps_its_encoding() {
+    pinned(&Failure::Undeliverable, failure_form);
+}
+
+#[test]
+fn payment_absent_keeps_its_encoding() {
+    pinned(&Payment::Absent, payment_form);
+}
+
+#[test]
+fn payment_authorized_keeps_its_encoding() {
+    pinned(&Payment::Authorized { amount: cents() }, payment_form);
+}
+
+#[test]
+fn payment_charging_keeps_its_encoding() {
+    pinned(&Payment::Charging { amount: cents() }, payment_form);
+}
+
+#[test]
+fn payment_charged_keeps_its_encoding() {
+    pinned(&Payment::Charged { amount: cents() }, payment_form);
+}
+
+#[test]
+fn payment_failed_keeps_its_encoding() {
     pinned(
-        &PaymentEvent::Declined {
-            reason: DeclineReason::ExceedsAuthorization,
+        &Payment::Failed {
+            amount: cents(),
+            failure: Failure::Declined,
         },
-        payment_event,
+        payment_form,
     );
-    pinned(&DeclineReason::ExceedsAuthorization, decline_reason);
 }
 
 #[test]
-fn payment_states_and_refusals_keep_their_stored_form() {
-    pinned(&Payment::Absent, payment);
-    pinned(&Payment::Authorized { amount: cents(500) }, payment);
-    pinned(&Payment::Captured { amount: cents(500) }, payment);
-    pinned(
-        &Payment::Declined {
-            reason: DeclineReason::ExceedsAuthorization,
-        },
-        payment,
-    );
-    pinned(&PaymentRefusal::AlreadyAuthorized, payment_refusal);
-    pinned(&PaymentRefusal::NotAuthorized, payment_refusal);
+fn payment_event_authorized_keeps_its_encoding() {
+    pinned(&PaymentEvent::Authorized { amount: cents() }, payment_event_form);
 }
 
 #[test]
-fn fulfilment_keeps_its_stored_form() {
-    pinned(&Fulfilment::Idle, fulfilment);
-    pinned(&Fulfilment::Reserving, fulfilment);
-    pinned(&Fulfilment::Shipping, fulfilment);
-    pinned(&Fulfilment::Done, fulfilment);
-    pinned(&Fulfilment::Abandoned, fulfilment);
-    pinned(&FulfilmentEvent::ReservationRequested, fulfilment_event);
-    pinned(&FulfilmentEvent::ShipmentRequested, fulfilment_event);
-    pinned(&FulfilmentEvent::Completed, fulfilment_event);
-    pinned(&FulfilmentEvent::Abandoned, fulfilment_event);
-    pinned(&FulfilmentRequest::ReserveStock, fulfilment_request);
-    pinned(&FulfilmentRequest::Ship, fulfilment_request);
+fn payment_event_charge_requested_keeps_its_encoding() {
+    pinned(&PaymentEvent::ChargeRequested { amount: cents() }, payment_event_form);
 }
 
 #[test]
-fn a_stored_fact_loads_back_as_the_same_event() {
-    let event: TaskEvent = loaded(r#"{"Added":{"title":"t"}}"#);
-    assert_eq!(event, TaskEvent::Added { title: title("t") });
+fn payment_event_charged_keeps_its_encoding() {
+    pinned(&PaymentEvent::Charged, payment_event_form);
 }
 
 #[test]
-fn a_stored_title_at_the_limit_loads() {
-    let stored_title: Title = loaded(&format!("\"{}\"", "é".repeat(200)));
-    assert_eq!(stored_title, title(&"é".repeat(200)));
+fn payment_event_failed_keeps_its_encoding() {
+    pinned(&PaymentEvent::Failed { failure: Failure::Declined }, payment_event_form);
 }
 
 #[test]
-fn a_stored_blank_title_is_refused_on_load() {
-    let event: Result<TaskEvent, serde_json::Error> = serde_json::from_str(r#"{"Added":{"title":" "}}"#);
-    assert!(event.is_err());
+fn payment_request_charge_keeps_its_encoding() {
+    pinned(&PaymentRequest::Charge { amount: cents() }, payment_request_form);
 }
 
 #[test]
-fn a_stored_over_long_title_is_refused_on_load() {
-    let state: Result<Task, serde_json::Error> = serde_json::from_str(&format!(r#"{{"Open":{{"title":"{}"}}}}"#, "é".repeat(201)));
-    assert!(state.is_err());
+fn shipment_absent_keeps_its_encoding() {
+    pinned(&Shipment::Absent, shipment_form);
 }
 
 #[test]
-fn a_stored_zero_amount_is_refused_on_load() {
-    let amount: Result<Amount, serde_json::Error> = serde_json::from_str("0");
-    assert!(amount.is_err());
+fn shipment_shipped_keeps_its_encoding() {
+    pinned(&Shipment::Shipped, shipment_form);
+}
+
+#[test]
+fn shipment_event_shipped_keeps_its_encoding() {
+    pinned(&ShipmentEvent::Shipped, shipment_event_form);
+}
+
+#[test]
+fn stored_title_refuses_empty_text() {
+    assert!(refused::<Title>(r#""""#));
+}
+
+#[test]
+fn stored_title_refuses_text_over_its_limit() {
+    assert!(refused::<Title>(&stored(&"a".repeat(201))));
+}
+
+#[test]
+fn stored_title_keeps_text_at_its_limit() {
+    assert!(!refused::<Title>(&stored(&"a".repeat(200))));
+}
+
+#[test]
+fn stored_name_refuses_empty_text() {
+    assert!(refused::<Name>(r#""""#));
+}
+
+#[test]
+fn stored_name_refuses_text_over_its_limit() {
+    assert!(refused::<Name>(&stored(&"a".repeat(101))));
+}
+
+#[test]
+fn stored_name_keeps_text_at_its_limit() {
+    assert!(!refused::<Name>(&stored(&"a".repeat(100))));
+}
+
+#[test]
+fn stored_email_refuses_text_with_no_at() {
+    assert!(refused::<Email>(r#""ada.example.com""#));
+}
+
+#[test]
+fn stored_amount_refuses_zero() {
+    assert!(refused::<Amount>("0"));
 }

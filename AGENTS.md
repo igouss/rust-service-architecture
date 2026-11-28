@@ -1,16 +1,18 @@
 # For agents working in this repository
 
-This repository is a reference architecture for a Rust service: a pure core, one unit of work
-per command, and a store chosen in `main()`: SQLite here, or the in-memory or Postgres adapter. You are either extending it or building a service from it.
+This repository is a prescribed architecture for a Rust service and the smallest service that
+shows it: a pure core, one atomic commit per command, and a store chosen in `main()` (SQLite
+here). You are either extending it or building a service from it.
 
 ## The three things to know
 
 1. **Run `just check` before and after every change.** It takes seconds and runs every gate:
-   formatting, lints, tests, the role matrix, core purity and ids. Fix the code, never the gate; `docs/architecture/enforcement.req.md`
+   formatting, lints, tests, the role matrix, core purity and ids. Fix the code, never the gate; `docs/architecture/process.req.md`
    (`arch-tsu`) says which edits to a test are legitimate.
-2. **A feature is a new instance of a primitive, never a new kind of thing.** Lifecycle,
-   Command, Reaction, Projection, Policy, Query, Port and adapter. The worked example is
-   `domain/src/task.rs` with its policy and queries in `app/src/tasks.rs`.
+2. **A feature is a new instance of a primitive at the lowest tier that fits.** Record,
+   Lifecycle, Command, Query, Consumer, Port and adapter; most CRUD features stay at Tier 0
+   (`docs/architecture/core.req.md`). The examples are `domain/src/contact.rs` (Tier 0),
+   `task.rs` (Tier 1) and `payment.rs` with `shipment.rs` (Tier 2).
 3. **When a rule blocks you, stop and report the rule id.** Do not add an `allow`, a comment, a
    second write path, a dependency or a crate to get past it.
 
@@ -19,9 +21,9 @@ per command, and a store chosen in `main()`: SQLite here, or the in-memory or Po
 | You need to | Read |
 |---|---|
 | start a new service from this repository | `README.md`, "Start a service from it" |
-| add a feature | `docs/how-to/add-a-use-case.md` |
-| understand a rule a gate named | `docs/architecture/` (ids look like `arch-s6q`; `grep -rn 'arch-s6q' docs/architecture`) |
-| read the rules whole | `docs/architecture/*.req.md` in this order: structure, core, ports, store, shell, adapters, invariants, enforcement, specification. Text outside a `##` rule is orientation |
+| add a feature | `docs/how-to/add-a-feature.md` |
+| understand a rule a gate named | `docs/architecture/` (ids look like `arch-0yc`; `grep -rn 'arch-0yc' docs/architecture`) |
+| read the rules whole | `docs/architecture/*.req.md` in this order: core, edges, process. Text outside a `##` rule is orientation |
 | know the standing rules for how to work (verification, tests, commits) | `CLAUDE.md` |
 
 ## Conventions
@@ -34,7 +36,7 @@ per command, and a store chosen in `main()`: SQLite here, or the in-memory or Po
 - Commits: `<scope>: <what>; <why>`. One move per commit, `just check` green at each.
 - Keep every source and document file under 20 KB, so it can be read whole; split by area.
 
-## Mutation ## Mutation testing is not your job
+## Mutation testing is not your job
 
 `just check` is the whole working loop. `cargo mutants` on the core runs in continuous
 integration, after the fact, and never blocks a change. Do not run it while working, and do

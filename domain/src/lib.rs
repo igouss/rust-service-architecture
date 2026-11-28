@@ -1,9 +1,14 @@
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-pub mod fulfilment;
+mod id;
+
+pub mod contact;
 pub mod payment;
+pub mod shipment;
 pub mod task;
+
+pub use id::Id;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Never {}
@@ -11,48 +16,44 @@ pub enum Never {}
 pub trait Lifecycle: Sized + Serialize + DeserializeOwned {
     const NAME: &'static str;
     type Event: Serialize + DeserializeOwned;
-    type Refusal: Serialize;
+    type Request: Serialize + DeserializeOwned;
+    type Refusal;
     fn initial() -> Self;
     fn evolve(self, event: &Self::Event) -> Self;
 }
 
-pub type Facts<S> = Vec<<S as Lifecycle>::Event>;
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Claim<J> {
+    pub space: &'static str,
+    pub value: String,
+    pub taken: J,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Step<E, R, J> {
+    pub events: Vec<E>,
+    pub requests: Vec<R>,
+    pub claims: Vec<Claim<J>>,
+}
+
+impl<E, R, J> Step<E, R, J> {
+    pub fn events(events: Vec<E>) -> Step<E, R, J> {
+        Step {
+            events,
+            requests: Vec::new(),
+            claims: Vec::new(),
+        }
+    }
+}
+
+pub type StepOf<S> = Step<<S as Lifecycle>::Event, <S as Lifecycle>::Request, <S as Lifecycle>::Refusal>;
 
 pub trait Command {
     type Reads: Lifecycle;
-    fn decide(self, reads: &Self::Reads) -> Result<Facts<Self::Reads>, <Self::Reads as Lifecycle>::Refusal>;
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub struct Step<E, R> {
-    pub events: Vec<E>,
-    pub requests: Vec<R>,
-}
-
-impl<E, R> Step<E, R> {
-    pub fn nothing() -> Self {
-        Step {
-            events: Vec::new(),
-            requests: Vec::new(),
-        }
-    }
+    fn decide(self, state: &Self::Reads) -> Result<StepOf<Self::Reads>, <Self::Reads as Lifecycle>::Refusal>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Undelivered<R> {
     pub request: R,
-}
-
-pub trait Reaction {
-    type Reads: Lifecycle;
-    type Request: Serialize + DeserializeOwned;
-    fn react(self, reads: &Self::Reads) -> Step<<Self::Reads as Lifecycle>::Event, Self::Request>;
-}
-
-pub trait Projection {
-    const NAME: &'static str;
-    type Reads: Lifecycle;
-    type Row: Serialize + DeserializeOwned;
-    fn key(stream: &str, event: &<Self::Reads as Lifecycle>::Event) -> Option<String>;
-    fn apply(row: Option<Self::Row>, event: &<Self::Reads as Lifecycle>::Event) -> Option<Self::Row>;
 }

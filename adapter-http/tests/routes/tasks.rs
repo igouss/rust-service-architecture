@@ -1,152 +1,128 @@
-use crate::support::*;
+use axum::http::StatusCode;
+use serde_json::json;
+
+use crate::support::{add_task, complete_task, get, service, Reply, Service, A, B, C, KEY};
 
 #[tokio::test]
-async fn an_added_task_answers_204() {
-    assert_eq!(add(&service(), "write+the+report").await, StatusCode::NO_CONTENT);
-}
-
-#[tokio::test]
-async fn an_added_task_is_open_with_its_title() {
+async fn an_add_answers_201_with_version_1() {
     let service: Service = service();
-    add(&service, "write+the+report").await;
-    assert_eq!(open(&service), vec!["write the report".to_string()]);
+    let reply: Reply = add_task(&service.router, A, "Write the report").await;
+    assert_eq!((reply.status, reply.body), (StatusCode::CREATED, json!({ "version": 1 })));
 }
 
 #[tokio::test]
-async fn two_posts_of_one_title_add_two_tasks() {
+async fn an_add_repeated_under_the_same_key_answers_the_first_version() {
     let service: Service = service();
-    add(&service, "again").await;
-    assert_eq!(add(&service, "again").await, StatusCode::NO_CONTENT);
-    assert_eq!(open(&service), vec!["again".to_string(), "again".to_string()]);
+    add_task(&service.router, A, "Write the report").await;
+    let reply: Reply = add_task(&service.router, A, "Write the report").await;
+    assert_eq!((reply.status, reply.body), (StatusCode::CREATED, json!({ "version": 1 })));
 }
 
 #[tokio::test]
-async fn open_tasks_are_listed_in_the_order_they_were_added() {
+async fn an_add_repeated_under_the_same_key_adds_one_task() {
     let service: Service = service();
-    add(&service, "first").await;
-    add(&service, "second").await;
-    add(&service, "third").await;
-    assert_eq!(open(&service), vec!["first".to_string(), "second".to_string(), "third".to_string()]);
+    add_task(&service.router, A, "Write the report").await;
+    add_task(&service.router, A, "Write the report").await;
+    let reply: Reply = get(&service.router, "/tasks").await;
+    assert_eq!(reply.body, json!([{ "id": A, "title": "Write the report", "done": false }]));
 }
 
 #[tokio::test]
-async fn an_empty_title_answers_400() {
-    assert_eq!(add(&service(), "").await, StatusCode::BAD_REQUEST);
-}
-
-#[tokio::test]
-async fn a_blank_title_answers_400() {
-    assert_eq!(add(&service(), "+%09+").await, StatusCode::BAD_REQUEST);
-}
-
-#[tokio::test]
-async fn a_form_without_a_title_answers_400() {
-    let response: Response = send(&service().router, post("/tasks", "name=x".to_string())).await;
-    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-}
-
-#[tokio::test]
-async fn a_title_at_the_limit_answers_204() {
-    assert_eq!(add(&service(), &"é".repeat(Title::LIMIT)).await, StatusCode::NO_CONTENT);
-}
-
-#[tokio::test]
-async fn a_title_over_the_limit_answers_400() {
-    assert_eq!(add(&service(), &"é".repeat(Title::LIMIT + 1)).await, StatusCode::BAD_REQUEST);
-}
-
-#[tokio::test]
-async fn a_body_over_the_limit_answers_413() {
-    assert_eq!(add(&service(), &"a".repeat(BODY_LIMIT)).await, StatusCode::PAYLOAD_TOO_LARGE);
-}
-
-#[tokio::test]
-async fn a_refused_title_names_what_was_wrong() {
-    let response: Response = send(&service().router, post("/tasks", "title=".to_string())).await;
-    assert_eq!(text(response).await, "BlankTitle");
-}
-
-#[tokio::test]
-async fn a_refused_title_adds_no_task() {
+async fn an_add_with_a_title_already_held_answers_409_title_taken() {
     let service: Service = service();
-    add(&service, "").await;
-    assert_eq!(open(&service), Vec::<String>::new());
+    add_task(&service.router, A, "Write the report").await;
+    let reply: Reply = add_task(&service.router, B, "write the REPORT").await;
+    assert_eq!((reply.status, reply.body), (StatusCode::CONFLICT, json!({ "refusal": "TitleTaken" })));
 }
 
 #[tokio::test]
-async fn completing_an_open_task_answers_204() {
+async fn an_add_with_a_blank_title_answers_422_naming_it() {
     let service: Service = service();
-    add(&service, "report").await;
-    assert_eq!(complete(&service, &first_id(&service)).await.status(), StatusCode::NO_CONTENT);
+    let reply: Reply = add_task(&service.router, A, "   ").await;
+    assert_eq!((reply.status, reply.body), (StatusCode::UNPROCESSABLE_ENTITY, json!({ "invalid": ["title"] })));
 }
 
 #[tokio::test]
-async fn a_completed_task_moves_from_open_to_done() {
+async fn an_add_whose_key_is_not_a_uuid_answers_400() {
     let service: Service = service();
-    add(&service, "report").await;
-    complete(&service, &first_id(&service)).await;
-    assert_eq!(app::tasks::task_tally(service.store.as_ref()), Ok(Some(Tally { open: 0, done: 1 })));
+    let reply: Reply = add_task(&service.router, "task-1", "Write the report").await;
+    assert_eq!((reply.status, reply.body), (StatusCode::BAD_REQUEST, json!({ "header": KEY })));
 }
 
 #[tokio::test]
-async fn completing_ignores_the_signals_datastar_posts() {
+async fn completing_an_open_task_answers_200_with_the_next_version() {
     let service: Service = service();
-    add(&service, "report").await;
-    let request: Request<Body> = Request::builder()
-        .method("POST")
-        .uri(format!("/tasks/{}/complete", first_id(&service)))
-        .header("content-type", "application/json")
-        .body(Body::from("{}"))
-        .expect("request");
-    assert_eq!(send(&service.router, request).await.status(), StatusCode::NO_CONTENT);
+    add_task(&service.router, A, "Write the report").await;
+    let reply: Reply = complete_task(&service.router, A, &[]).await;
+    assert_eq!((reply.status, reply.body), (StatusCode::OK, json!({ "version": 2 })));
 }
 
 #[tokio::test]
-async fn completing_a_done_task_answers_409() {
+async fn completing_a_done_task_answers_409_already_done() {
     let service: Service = service();
-    add(&service, "report").await;
-    let id: String = first_id(&service);
-    complete(&service, &id).await;
-    assert_eq!(complete(&service, &id).await.status(), StatusCode::CONFLICT);
+    add_task(&service.router, A, "Write the report").await;
+    complete_task(&service.router, A, &[]).await;
+    let reply: Reply = complete_task(&service.router, A, &[]).await;
+    assert_eq!((reply.status, reply.body), (StatusCode::CONFLICT, json!({ "refusal": "AlreadyDone" })));
 }
 
 #[tokio::test]
-async fn completing_a_done_task_names_the_refusal() {
+async fn completing_repeated_under_the_same_key_answers_the_first_version() {
     let service: Service = service();
-    add(&service, "report").await;
-    let id: String = first_id(&service);
-    complete(&service, &id).await;
-    assert_eq!(text(complete(&service, &id).await).await, "AlreadyDone");
+    add_task(&service.router, A, "Write the report").await;
+    complete_task(&service.router, A, &[(KEY, B)]).await;
+    let reply: Reply = complete_task(&service.router, A, &[(KEY, B)]).await;
+    assert_eq!((reply.status, reply.body), (StatusCode::OK, json!({ "version": 2 })));
 }
 
 #[tokio::test]
-async fn completing_an_unknown_task_names_the_refusal() {
-    let response: Response = complete(&service(), "00000000-0000-4000-8000-000000000000").await;
-    assert_eq!((response.status(), text(response).await), (StatusCode::CONFLICT, "Absent".to_string()));
+async fn completing_an_unknown_task_answers_409_not_found() {
+    let service: Service = service();
+    let reply: Reply = complete_task(&service.router, C, &[]).await;
+    assert_eq!((reply.status, reply.body), (StatusCode::CONFLICT, json!({ "refusal": "NotFound" })));
 }
 
 #[tokio::test]
-async fn a_malformed_id_answers_400() {
-    let response: Response = complete(&service(), "t-1").await;
-    assert_eq!((response.status(), text(response).await), (StatusCode::BAD_REQUEST, "MalformedId".to_string()));
+async fn completing_under_a_key_that_is_not_a_uuid_answers_400() {
+    let service: Service = service();
+    add_task(&service.router, A, "Write the report").await;
+    let reply: Reply = complete_task(&service.router, A, &[(KEY, "again")]).await;
+    assert_eq!((reply.status, reply.body), (StatusCode::BAD_REQUEST, json!({ "header": KEY })));
 }
 
 #[tokio::test]
-async fn a_unit_of_work_runs_off_the_executor_thread() {
-    let (witness, router): (Arc<Witness>, Router) = witness();
-    send(&router, post("/tasks", "title=report".to_string())).await;
-    assert_eq!(calls_and_calls_on_this_thread(&witness), (1, 0));
+async fn the_list_of_no_tasks_is_empty() {
+    let service: Service = service();
+    let reply: Reply = get(&service.router, "/tasks").await;
+    assert_eq!((reply.status, reply.body), (StatusCode::OK, json!([])));
 }
 
 #[tokio::test]
-async fn a_store_error_answers_500() {
-    let router: Router = router(Arc::new(Broken), Changes::default());
-    let response: Response = send(&router, post("/tasks", "title=report".to_string())).await;
-    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+async fn the_list_of_one_task_shows_it_open() {
+    let service: Service = service();
+    add_task(&service.router, A, "Write the report").await;
+    let reply: Reply = get(&service.router, "/tasks").await;
+    assert_eq!(
+        (reply.status, reply.body),
+        (StatusCode::OK, json!([{ "id": A, "title": "Write the report", "done": false }]))
+    );
 }
 
 #[tokio::test]
-async fn a_unit_of_work_that_panics_answers_500() {
-    let response: Response = send(&router(Arc::new(Panicking), Changes::default()), post("/tasks", "title=report".to_string())).await;
-    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+async fn the_list_of_many_tasks_shows_each_in_id_order_with_its_done_flag() {
+    let service: Service = service();
+    add_task(&service.router, B, "Send the report").await;
+    add_task(&service.router, A, "Write the report").await;
+    complete_task(&service.router, A, &[]).await;
+    let reply: Reply = get(&service.router, "/tasks").await;
+    assert_eq!(
+        (reply.status, reply.body),
+        (
+            StatusCode::OK,
+            json!([
+                { "id": A, "title": "Write the report", "done": true },
+                { "id": B, "title": "Send the report", "done": false }
+            ])
+        )
+    );
 }

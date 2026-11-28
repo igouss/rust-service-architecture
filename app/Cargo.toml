@@ -13,8 +13,9 @@ domain = { path = "../domain" }
 ports = { path = "../ports" }
 
 [dev-dependencies]
-serde = { workspace = true }
 adapter-sqlite = { path = "../adapter-sqlite" }
+ports = { path = "../ports", features = ["test-util"] }
+tokio = { workspace = true, features = ["macros", "rt"] }
 
 [lints]
 workspace = true

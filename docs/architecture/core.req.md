@@ -2,263 +2,193 @@
 prefix: arch
 ---
 
-# Ring 0: the core
+# Core: tiers, crates and the domain
 
-The `domain` crate (and `kernel`, once two contexts share types): lifecycles, commands,
-reactions and projections. The core is pure and synchronous; correctness lives here, and it is
-cheap to test because nothing in it waits or touches the world.
+For Rust business services: one deployable over whatever store fits the data (SQLite,
+Postgres, a document or key-value store; a warehouse or search index for derived data). Three
+principles: decisions are pure functions and effects happen at the edge; complexity is spent
+only where business rules live, so CRUD stays plain; a rule is enforced by the compiler first,
+a gate second, review last. Precedence: gate output, then these documents, then judgement.
+
+## `arch-z6nk` Each feature shall declare its tier, start at the lowest that fits, and be promoted only by its own commit
+
+| Tier | Use when | Shape |
+|---|---|---|
+| 0 Record | only field validation and uniqueness apply | a refined record; port methods named for the use case |
+| 1 Lifecycle | transitions, approvals, rules relating fields over time | a state `enum`, pure `decide` and `evolve`, `app::handle` |
+| 2 Process | spans streams, external systems or time | a lifecycle fed by consumers of events and gateway replies |
+
+A spec without a tier is a question, never an assumption upward. Promotion is a refactor commit
+with no behaviour change, before the feature commit. Most CRUD features stay at Tier 0.
+
+### Acceptance
+
+- `arch-z6nk.1` Review checks the spec's tier against the code's shape (review, gap ledger).
+
+## `arch-eeyh` The stored state shall be the truth, and event sourcing shall need an ADR
+
+The next decision loads the stored state. Events go to the outbox to reach consumers, not to
+rebuild state. Audit history is not a reason for event sourcing; event sourcing, split
+read and write stores and a workflow engine each need an ADR ([process](process.req.md)).
+
+### Acceptance
+
+- `arch-eeyh.1` Review rejects state rebuilt from events without an ADR (review).
+
+## `arch-4xd` Each crate shall declare one role and one bounded context
+
+`[package.metadata.hex-arch]` `role` and `context`, in `hex-lint`'s vocabulary (`domain`,
+`port-and-adapter`, `usecase`, `driving-adapter`, `driven-adapter`, `kernel`, `infra`,
+`composition-root`). `kernel` and `infra` are context `"shared"`.
+
+### Acceptance
+
+- `arch-4xd.1` `hex-lint` aborts on a missing or unknown role (graph, `just check`).
+
+## `arch-jxh` Every dependency edge shall conform to the role matrix
+
+Inward only: `ports` → `domain`; `app` → `domain`, `ports`; adapters → `domain`, `ports` (driving
+also `app`, driven also `infra`); `main` → all. Adapters are leaves. `hex-lint --capabilities`
+is authoritative; dev-dependencies are exempt.
+
+### Acceptance
+
+- `arch-jxh.1` Cargo rejects an undeclared dependency (compile).
+- `arch-jxh.2` `hex-lint` rejects an edge the matrix forbids, all features on (graph, `just check`).
+
+## `arch-yr1` Bounded contexts shall not depend on each other directly
+
+Contexts meet through `kernel` types or wire events, never a call.
+
+### Acceptance
+
+- `arch-yr1.1` The `hex-lint` context axis rejects a cross-context edge (graph, `just check`).
+
+## `arch-izj` A workspace shall start with six crates and grow only on a trigger
+
+`domain`, `ports`, `app`, one store adapter, `adapter-http`, `server`, whose `main()` wires
+adapters into generics by hand: no DI container, no registry. Features are modules, never
+crates. `kernel` on a second context, `infra` when two adapters share glue, `wire` on a consumer
+outside the process. No `utils` or `common`.
+
+### Acceptance
+
+- `arch-izj.2` Review checks each added crate names its trigger (review).
+
+## `arch-u8nl` A feature shall be built from the named primitives only
+
+Record, Lifecycle (`impl Lifecycle`), Command (`impl Command`), Query (a port method returning a
+view), Consumer (handles outbox entries: a gateway call, a command on another stream, a derived
+row), Port and adapter. `app::handle` and `app::relay` are fixed machinery. Anything else (a
+service object holding state, a helper that writes) is reshaped into one of these: with a
+closed set, review is recognising a form.
+
+### Acceptance
+
+- `arch-u8nl.1` Review checks each public item of `domain` and `app` is a primitive or a type one names (review, gap ledger).
 
 ## `arch-zhm` The core shall do no I/O and run no async code
 
-No `async fn`, no `.await`. Banned calls: `SystemTime::now`, `Instant::now`, `.elapsed()`,
-`Utc::now`, `Uuid::new_v4`, `thread_rng`, `std::env::*`, `std::fs::*`, `std::net::*`,
-`std::process::*`, `println!` and its family. No `tracing` in the core. The only dependency the
-core vouches for is `serde`, for the derive that fixes each stored type's encoding
-([`arch-btw1`](core.req.md)).
+`domain`: no `async`, clock, randomness, `std::{env,fs,net,process}`, `println!` or `tracing`;
+`serde` is its only dependency. Time, ids and random values arrive as command fields, read once
+by the driving adapter, so a decision replays from its inputs.
 
 ### Acceptance
 
-- `arch-zhm.1` The `effect-audit` run with `pure-deps = ["serde"]` flags every other dependency of `domain` (T2, `just check`).
-- `arch-zhm.2` The `effect-audit` source scan flags a banned call by its presence (T3, `just check`); `// fc-allow: <reason>` is the only escape.
-- `arch-zhm.3` The `effect-audit --strict` run flags `async` in the core (T3, `just check`).
+- `arch-zhm.1` `effect-audit` with `pure-deps = ["serde"]` flags any other dependency (graph, `just check`).
+- `arch-zhm.2` The `effect-audit` scan flags a banned call; `// fc-allow: <reason>` is the only escape (lint, `just check`).
+- `arch-zhm.3` `effect-audit --strict` flags `async` in the core (lint, `just check`).
 
-## `arch-fh9` Time, ids and randomness shall enter the core as command fields
-
-The driving adapter reads them once per external request and puts them in the command, so a
-decision can be replayed in a test from its inputs alone.
-
-### Acceptance
-
-- `arch-fh9.1` The banned-call scan of [`arch-zhm`](core.req.md) (T3).
-
-## `arch-5mh` A decision shall be a pure function from state and input to facts
-
-Four traits are the whole vocabulary of the core.
+## `arch-5mh` A decision shall be a pure function from state and command to a step or a refusal
 
 ```rust
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Never {}
-
 pub trait Lifecycle: Sized + Serialize + DeserializeOwned {
     const NAME: &'static str;
     type Event: Serialize + DeserializeOwned;
+    type Request: Serialize + DeserializeOwned;
     type Refusal: Serialize;
     fn initial() -> Self;
     fn evolve(self, event: &Self::Event) -> Self;
 }
-
-pub type Facts<S> = Vec<<S as Lifecycle>::Event>;
-
+pub struct Step<S: Lifecycle> { pub events: Vec<S::Event>, pub requests: Vec<S::Request>, pub claims: Vec<Claim> }
 pub trait Command {
     type Reads: Lifecycle;
-    fn decide(self, reads: &Self::Reads) -> Result<Facts<Self::Reads>, <Self::Reads as Lifecycle>::Refusal>;
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub struct Step<E, R> {
-    pub events: Vec<E>,
-    pub requests: Vec<R>,
-}
-
-impl<E, R> Step<E, R> {
-    pub fn nothing() -> Self {
-        Step {
-            events: Vec::new(),
-            requests: Vec::new(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Undelivered<R> {
-    pub request: R,
-}
-
-pub trait Reaction {
-    type Reads: Lifecycle;
-    type Request: Serialize + DeserializeOwned;
-    fn react(self, reads: &Self::Reads) -> Step<<Self::Reads as Lifecycle>::Event, Self::Request>;
-}
-
-pub trait Projection {
-    const NAME: &'static str;
-    type Reads: Lifecycle;
-    type Row: Serialize + DeserializeOwned;
-    fn key(stream: &str, event: &<Self::Reads as Lifecycle>::Event) -> Option<String>;
-    fn apply(row: Option<Self::Row>, event: &<Self::Reads as Lifecycle>::Event) -> Option<Self::Row>;
+    fn decide(self, state: &Self::Reads) -> Result<Step<Self::Reads>, <Self::Reads as Lifecycle>::Refusal>;
 }
 ```
 
-- A `Command` reads one lifecycle and returns the facts it decides, or a refusal. It has nowhere to put a request, so an aggregate cannot issue one ([`arch-hbw`](invariants.req.md)).
-- A `Reaction` is one step of a process manager: it returns facts and requests, and cannot refuse. Its lifecycle's `Refusal` is `Never`.
-- `Undelivered<R>` is a request that will not be performed. A process manager's reaction is built from it (`From<Undelivered<Request>>`), as it is from its gateway's reply, so every request it issues has a way to end ([`arch-w0v`](shell.req.md)).
-- Something that already happened outside (a webhook, a clock tick) is a `Command` on the lifecycle that records it; when nothing can refuse it, that lifecycle's `Refusal` is `Never`.
-- `Lifecycle::NAME` and `Projection::NAME` name the stored rows. A projection's name carries its version. No two lifecycles share a name, and no two projections ([`arch-1bmf`](core.req.md)).
-- A test calls `decide` or `react` directly and compares the result; it needs no store and no runtime.
+`NAME` is the stored key of the lifecycle, unique in the service. Events are facts, requests are effects for a gateway, claims are unique values (`arch-dohm`).
+`Never` fills `Request` or `Refusal` when there are none. A refusal is a named variant per reason
+in the domain's language; I/O failures and malformed input never reach it. An event names one
+fact and carries what it decided (`Charged { amount }`, never `AccountUpdated { account }`).
 
 ### Acceptance
 
-- `arch-5mh.1` A command that returns anything but its lifecycle's facts is a compile error (E0308).
+- `arch-5mh.1` A command returning anything but its lifecycle's step is a compile error (E0308).
+- `arch-5mh.3` Review checks each event carries what was decided, not the state after it (review, gap ledger).
 
-## `arch-1bmf` No two lifecycles and no two projections shall share a name
-verification: exempt
-verification-reason: no check is kept in the reference implementation
+## `arch-bim` The evolve function shall be total
 
-State rows, facts, refusals and requests are stored under `Lifecycle::NAME`, read-model rows
-under `Projection::NAME`. Two types with one name read and overwrite each other's rows, and a
-stream of one loads as corrupt in the other. The usual cause is a copied file whose `NAME` was
-not changed. A lifecycle and a projection may share a name: they are stored in different
-tables.
-
-A `NAME` is written as one string literal in the `impl`, so the check can read it.
-
-
-## `arch-783` Every refusal shall be a recorded domain value
-
-`Err` carries a variant of the lifecycle's `Refusal`, one per reason in the ubiquitous language.
-The store records it ([`arch-qve`](invariants.req.md)); support reads it with SQL. A refusal is
-not an event, so `evolve` has no arm for it. I/O failures cannot enter a refusal, and malformed
-input never reaches `decide`: it is answered at the edge.
+An arm for every pair; an event that does not apply returns the state unchanged. Every (state,
+command) pair has a row in the spec's transition table: a new state or a named refusal.
 
 ### Acceptance
 
-- `arch-783.1` The criteria of [`arch-qve`](invariants.req.md).
+- `arch-bim.1` `clippy::wildcard_enum_match_arm` is denied, so every pair is spelled out (lint).
 
-## `arch-h1j` Evolve shall be a total method on the state that consumes it
+## `arch-dohm` A value that must be unique shall be claimed in the write that takes it
 
-`Lifecycle::evolve(self, &event) -> Self`, by move. `initial()` is the state before the first
-fact. An event that does not apply returns the state unchanged.
-
-### Acceptance
-
-- `arch-h1j.1` The criteria of [`arch-bim`](invariants.req.md).
-
-## `arch-nf8v` An event shall name one fact in the domain's words and carry what that fact decided
-
-`Closed`, `Charged { amount }`, `Renamed { name }`: past tense, one thing that happened.
-Not `AccountUpdated { account }`: an event that carries the whole state says only that something
-changed, so every reader has to compare two states to learn what, a projection cannot tell
-which of its rows the fact concerns, and the history that facts are kept for
-([`arch-jwo4`](invariants.req.md)) holds no more than a log of snapshots would. When several
-things can happen to a lifecycle, they are several events.
+A unique email is a `Claim` in the step, or a record created under that key. The store enforces
+it in the same atomic write (a unique index, a conditional put) and a held value comes back as
+the lifecycle's named refusal. A query before the write is a check and a write in two steps:
+the second caller passes the check before the first writes.
 
 ### Acceptance
 
-- `arch-nf8v.2` Review checks that an event carries what the fact decided and not the state after it (T4, gap ledger).
+- `arch-dohm.1` `decide` receives only its own state, so no read can reach a decision (compile).
+- `arch-dohm.4` Review checks no query result enters a write as proof a value is free (review, gap ledger).
 
-## `arch-dohm` A value that must be unique shall be the stream of a lifecycle that holds it
+## `arch-fdo` Illegal states shall be unrepresentable, and types shall stay few
 
-A unique email, a unique slug, one booking for a seat: an invariant over a set. A command
-reads one lifecycle and nothing else ([`arch-5mh`](core.req.md)), so `decide` cannot ask
-whether another stream already holds the value, and nothing may ask on its behalf: a query
-before the command is a check and a write in two units, and the second caller passes the
-check before the first one writes.
-
-Make the value a lifecycle. Its stream id is the value in its canonical form, its state says
-whether the value is held and by whom, and the command that takes it refuses when it is held.
-Units of work run one at a time on every store ([adapters](adapters.req.md)), so two commands
-for one value meet in the same state and exactly one is accepted. What the holder needs next
-is advanced by that lifecycle's policy, in the same unit ([`arch-cn9`](shell.req.md)). No
-unique index and no lookup table is involved, and the refusal is a recorded domain value
-([`arch-783`](core.req.md)) with a name.
+Parse at the edge (`TryFrom` from the DTO; private fields behind a constructor). Either-or is an
+`enum`; correlated `Option`s or flags are a defect. Shared fields live once beside the state
+`enum`; independent dimensions stay separate fields. A new type per stage only when two fields
+differ or a function must be uncallable there; typestate never on stored types. One `Id<S>`
+phantom-typed id, not a struct per entity. Money is integer minor units plus currency.
 
 ### Acceptance
 
-- `arch-dohm.1` A command's `decide` receives its own lifecycle and nothing else, so no other stream and no read model can reach a decision (T1; the signature in [`arch-5mh`](core.req.md)).
-- `arch-dohm.2` A second claim of a stream is refused: an entity test.
-- `arch-dohm.3` Writers on separate connections that claim one stream leave exactly one accepted: `just postgres`.
-- `arch-dohm.4` Review checks that no query result is passed into a command as proof that a value is free (T4, gap ledger).
+- `arch-fdo.2` An id of one lifecycle handed to another's command is a compile error (E0271).
+- `arch-fdo.3` Review holds the rest (review).
 
-## `arch-fdo` Illegal states shall be unrepresentable
-verification: exempt
-verification-reason: review only (T4); no gate is built
+## `arch-f5d` State that survives a crash or is observable shall be a record or a lifecycle
 
-Sum-type state, each variant carrying only the data valid in it; parse, don't validate, at the
-edge; refined types at construction (a constructor returns `None` or a refusal for a value outside
-its rule). A stored value is loaded under the type's stored rule, not by its
-constructor ([`arch-v9j1`](core.req.md)). Fields stay private where a constructor enforces an
-invariant.
+Not a flag beside data, an `Arc<Mutex<Status>>`, or two durable writes in one `async fn` (that
+is a Tier 2 process). A per-request retry counter is not state. Forgettable state with
+unbounded keys (sessions, rate-limit windows) lives in a store of its own with expiry, owned by
+its adapter, never in process memory.
 
 ### Acceptance
 
-- `arch-fdo.1` Review (T4).
-
-## `arch-v9j1` A refined type shall load every value it once stored, whatever its rule for new input is now
-
-A refined type has two rules. Its constructor holds the rule for new input and is called at
-the edge; that rule may be tightened at any time. Its `Deserialize` holds the stored rule: the
-loosest rule under which any stored value was accepted. The stored rule is never tightened,
-because facts are never rewritten ([`arch-btw1`](core.req.md)) and a value that was valid on
-its day must load for as long as it is stored; it is loosened together with the rule for new
-input. Loading never calls the constructor. A refinement the representation carries (an amount
-over a non-zero integer) is its own stored rule.
-
-The form: the constructor checks the limit for new input, `TryFrom<String>` checks the stored
-limit, and a constant assertion keeps the first from exceeding the second.
-
-### Acceptance
-
-- `arch-v9j1.1` A value stored at the stored limit loads through the store: a store-adapter test. While the two limits are equal this test cannot tell a load that calls the constructor from one that does not; it was seen to fail as `StoreError::Corrupt` only with the limit for new input lowered by hand.
-- `arch-v9j1.2` The rule for new input cannot be looser than the stored rule, and the stored rule cannot be tightened below it: a constant assertion, a compile error (E0080).
-- `arch-v9j1.3` The stored rule still refuses what was never valid, a blank or over-long stored value: the stored-encoding test.
-
-## `arch-f5d` State that survives a crash or is observable shall be an explicit lifecycle
-
-State is a lifecycle if it must survive a crash, restart or cancellation, or if another request
-can observe it: a named `enum` with `decide` and `evolve`, however few states it has.
-
-| Where it hides | Looks like | Form |
-|---|---|---|
-| `bool` beside data | `exists: bool, value: u64` | `enum` with the data in the variant |
-| `Option` valid in one phase | `closed_at: Option<Timestamp>` | move the field into that variant |
-| Shared flag | `Arc<AtomicBool>`, `Arc<Mutex<Status>>` | a lifecycle in the store |
-| Position in an `async fn` | two durable writes in one future | a process manager ([shell](shell.req.md)) |
-
-Not a lifecycle: a retry counter that dies with its request, an iterator's position, a config
-flag with no transitions.
-
-### Shape
-
-A lifecycle is one module in full: its state, events, refusals, refined types, commands,
-derived views, the EARS contract on each function and a test per clause.
-
-### Acceptance
-
-- `arch-f5d.1` The `effect-audit` run flags a `static` or interior mutability in a domain crate (T2).
-- `arch-f5d.2` Review holds the rows of the table (T4).
+- `arch-f5d.1` `effect-audit` flags a `static` or interior mutability in a domain crate (graph).
 
 ## `arch-j0k` Every match inside the workspace shall be exhaustive
 
-No wildcard arm on a state, event or refusal type. Spell out every pair in a tuple match.
-`#[non_exhaustive]` is forbidden on internal enums.
+No wildcard arm on a state, event, refusal or error; no `#[non_exhaustive]` on internal enums.
 
 ### Acceptance
 
-- `arch-j0k.1` The workspace denies `clippy::wildcard_enum_match_arm` (T3, every `just check`).
-
-## `arch-1q6` Errors that are matched on shall be concrete enums
-
-No `Box<dyn Error>` and no `anyhow` in `domain`, `ports` or `app`. `StoreError` names its
-cause, one variant for each thing a caller can do about it: `Unavailable` (try again),
-`Misconfigured` (fix the setting), `Corrupt` with the table (repair what is stored),
-`Unencodable` with the table (fix the type), `OutOfOrder` with the read model, `Trimmed` with
-the oldest position still held (read from there). `Runaway` with the lifecycle (fix the policies: they trigger each other without end).
-`GatewayError` does the same for the relay:
-`Unavailable` (try again, up to the bound), `Rejected` (do not).
-
-### Acceptance
-
-- `arch-1q6.1` The `pure-deps` allowlist keeps `anyhow` out of the core (T2).
+- `arch-j0k.1` The workspace denies `clippy::wildcard_enum_match_arm` (lint, `just check`).
 
 ## `arch-btw1` Every stored type shall keep its stored encoding
 
-States, events, refusals, requests and read-model rows are stored as JSON through their serde
-derive. Once a value of a type has been stored, its encoding only grows: a new variant or a new
-field with a default. A variant is never renamed, removed or given a new meaning; a changed
-meaning is a new variant. A state's shape may change with a migration of its rows; a fact's
-may not, because facts are never rewritten.
+Records, states, events and requests are stored through their serde derive, or through columns
+an adapter round-trips. An encoding only grows: a new variant, a new defaulted field; a changed
+meaning is a new variant. A refined type's stored rule is never tightened below what it once
+accepted, and loading never calls its constructor.
 
 ### Acceptance
 
-- `arch-btw1.1` The stored-encoding test pins the JSON of every variant of every stored type and fails when one changes.
-- `arch-btw1.2` A new variant does not compile until the stored-encoding test's match names its JSON (T1). Review checks a stored type or variant with no sample, and a struct stored only as a field (T4, gap ledger).
+- `arch-btw1.1` The stored-encoding test pins the JSON of every variant of every stored type.
+- `arch-btw1.2` A new variant does not compile until that test's match names it (compile).
+- `arch-btw1.3` A constant assertion keeps a refined type's rule for new input no looser than its stored rule (compile, E0080).

@@ -10,20 +10,18 @@ context = "example"
 
 [dependencies]
 app = { path = "../app" }
-axum = { workspace = true }
+axum = { workspace = true, features = ["json", "matched-path"] }
 domain = { path = "../domain" }
-futures-util = { version = "0.3", default-features = false }
 ports = { path = "../ports" }
 serde = { workspace = true }
-serde_urlencoded = "0.7"
-tokio = { workspace = true, features = ["macros", "rt", "sync"] }
+serde_json = { workspace = true }
 tracing = { workspace = true }
-uuid = { version = "1", features = ["v7"] }
+uuid = "1"
 
 [dev-dependencies]
 adapter-sqlite = { path = "../adapter-sqlite" }
 http-body-util = "0.1"
-tokio = { workspace = true, features = ["time"] }
+tokio = { workspace = true, features = ["macros", "rt"] }
 tower = { version = "0.5", features = ["util"] }
 tracing-subscriber = { workspace = true }
 
