@@ -36,7 +36,8 @@ read and write stores and a workflow engine are each the operator's decision (`a
 `[package.metadata.hex-arch]` `role` and `context`, in `hex-lint`'s vocabulary (`kernel`,
 `domain`, `port-and-adapter`, `usecase`, `driving-kit`, `driven-kit`, `driving-adapter`,
 `driven-adapter`, `infra`, `composition-root`). The machinery in `crates/` is context
-`"shared"`; a feature's crates and `server` take the service's bounded context.
+`"shared"`; a feature's crates and `server` take the service's bounded context. `kernel` holds
+types two contexts share (`arch-yr1`).
 
 ### Acceptance
 
@@ -44,13 +45,13 @@ read and write stores and a workflow engine are each the operator's decision (`a
 
 ## `arch-jxh` Every dependency edge shall conform to the role matrix
 
-Inward only, the same in every feature: `domain` → `kernel`; `ports` → `kernel`, `domain`;
-`app` → `kernel`, `domain`, `ports`; a driving kit → `kernel`, `domain`, `ports`, `app`; a driven
-kit → `kernel`, `domain`, `ports`, `infra`; an adapter → `kernel`, `domain`, `ports` and its
-side's kit (driving also `app`, driven also `infra`); `main` → all. A crate may also use another crate of its own role, so a feature's `app` uses the
-shared `app` and one feature's `domain` another's. Adapters are leaves: nothing but `main`
-depends on an adapter, and no `kernel`, `domain`, `ports` or `app` crate on a kit.
-`hex-lint --capabilities` is authoritative; dev-dependencies are exempt.
+Inward only, the same in every feature: `ports` → `domain`; `app` → `domain`, `ports`; a driving
+kit → `domain`, `ports`, `app`; a driven kit → `domain`, `ports`, `infra`; an adapter → `domain`,
+`ports` and its side's kit (driving also `app`, driven also `infra`); `main` → all; every role →
+`kernel`. A crate may also use another crate of its own role, so a feature's `domain` uses the
+shared `domain` and another feature's, and a feature's `app` the shared `app`. Adapters are
+leaves: nothing but `main` depends on an adapter, and no `domain`, `ports` or `app` crate on a
+kit. `hex-lint --capabilities` is authoritative; dev-dependencies are exempt.
 
 ### Acceptance
 
@@ -69,8 +70,8 @@ Contexts meet through `kernel` types or wire events, never a call.
 A feature is added, changed and deleted on its own, so it is one directory; the edges of every
 feature share their technology's machinery, so that machinery is one crate per technology.
 
-`crates/` holds the shared machinery, one crate each: `kernel` (`Lifecycle`, `Step`, `Claim`,
-`Id`), `ports` (the store, gateway and consumer ports), `app` (the application: commit, retry,
+`crates/` holds the shared machinery, one crate each: `domain` (`Lifecycle`, `Command`,
+`Step`, `Claim`, `Id`), `ports` (the store, gateway and consumer ports), `app` (the application: commit, retry,
 idempotency, relay), a kit per edge technology (`http-kit`: the router, the one error mapping,
 `Idempotency-Key`; a store kit: the connection, the transaction, the generic store) and
 `server`, whose `main()` wires every feature into generics by hand: no DI container, no
@@ -98,13 +99,13 @@ closed set, review is recognising a form.
 
 ## `arch-zhm` The core shall do no I/O and run no async code
 
-`kernel` and every `domain` crate: no `async`, clock, randomness, `std::{env,fs,net,process}`,
-`println!` or `tracing`; `serde` is the only dependency outside the core. Time, ids and random values arrive as command fields, read once
+Every `domain` crate: no `async`, clock, randomness, `std::{env,fs,net,process}`, `println!` or
+`tracing`; `serde` and other `domain` crates are its only dependencies. Time, ids and random values arrive as command fields, read once
 by the driving adapter, so a decision replays from its inputs.
 
 ### Acceptance
 
-- `arch-zhm.1` `effect-audit` with `pure-deps = ["serde"]` flags any other dependency (graph, `just check`).
+- `arch-zhm.1` `effect-audit` flags a dependency missing from the crate's `pure-deps`, which lists only `serde` and the `domain` crates it uses; every `domain` crate declares `pure-deps`, since one without it has its dependencies unchecked (graph, `just check`).
 - `arch-zhm.2` The `effect-audit` scan flags a banned call; `// fc-allow: <reason>` is the only escape (lint, `just check`).
 - `arch-zhm.3` `effect-audit --strict` flags `async` in the core (lint, `just check`).
 
