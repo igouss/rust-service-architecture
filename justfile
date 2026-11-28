@@ -91,7 +91,7 @@ docs:
 ids:
     req check --out requirements.toon
 
-[doc("Regenerate docs/views (crate graph, state machines) from the code.")]
+[doc("Regenerate views (crate graph, state machines) from the code.")]
 views:
     cargo run -q -p gates -- views
 

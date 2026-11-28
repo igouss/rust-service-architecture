@@ -204,7 +204,7 @@ fn wanted() -> Result<Wanted, Unread> {
     let workspace: Workspace = Workspace::read()?;
     let machines: String = machines(&Lifecycles::read(&workspace)?)?;
     Ok(Wanted {
-        folder: workspace.root.join("docs").join("views"),
+        folder: workspace.root.join("views"),
         views: vec![("crates.md", crates(&workspace)), ("state-machines.md", machines)],
     })
 }
@@ -220,14 +220,14 @@ pub fn views(asked: &[String]) -> Result<Verdict, Unread> {
         let stale: Vec<String> = wanted
             .iter()
             .filter(|view| std::fs::read_to_string(folder.join(view.0)).ok().as_ref() != Some(&view.1))
-            .map(|view| format!("docs/views/{} is stale: run `just views`", view.0))
+            .map(|view| format!("views/{} is stale: run `just views`", view.0))
             .collect();
         return Ok(Verdict { found: stale, fix: Vec::new() });
     }
     std::fs::create_dir_all(&folder).map_err(|error| Unread(format!("{}: {error}", folder.display())))?;
     for (name, text) in &wanted {
-        std::fs::write(folder.join(name), text).map_err(|error| Unread(format!("docs/views/{name}: {error}")))?;
-        println!("wrote docs/views/{name}");
+        std::fs::write(folder.join(name), text).map_err(|error| Unread(format!("views/{name}: {error}")))?;
+        println!("wrote views/{name}");
     }
     Ok(Verdict {
         found: Vec::new(),

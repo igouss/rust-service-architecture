@@ -46,7 +46,7 @@ Each is a crate; dependencies only point inward.
 | Adapters | `adapter-sqlite`, `adapter-memory`, `adapter-postgres`, `adapter-http` | a store, on SQLite, in memory or on Postgres; HTTP and Datastar server-sent events | the outside world |
 | Root | `server` | `main()`, which plugs adapters into the shell and runs the relay | everything |
 
-The generated picture is [`docs/views/crates.md`](docs/views/crates.md).
+The generated picture is [`views/crates.md`](views/crates.md).
 
 ## What a request does
 
