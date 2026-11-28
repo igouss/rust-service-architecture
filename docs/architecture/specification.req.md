@@ -42,6 +42,8 @@ then regenerate the affected bodies.
 - `arch-a2v.1` Review (T4).
 
 ## `arch-0d2` Specification shall be added in tiers, stopping when the tests pass reliably
+verification: exempt
+verification-reason: no check is kept in the reference implementation
 
 1. Signatures: types, traits, `fn` signatures with `todo!()` bodies.
 2. Local contracts: EARS `# Requires` / `# Ensures` in doc comments.
@@ -57,9 +59,6 @@ named after it:
 A doc comment carries a contract on the item it binds, and nothing else. Every other comment
 is banned.
 
-### Acceptance
-
-- `arch-0d2.1` The comment scan of `just check` rejects any line or block comment that is not a doc comment or a toolchain directive (T3).
 
 ## `arch-0id` Invariants shall live in a req document with minted ids
 

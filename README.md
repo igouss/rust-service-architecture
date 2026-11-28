@@ -32,7 +32,7 @@ override the defaults.
 
 Needs the Rust pinned in `rust-toolchain.toml`, [`just`](https://github.com/casey/just),
 [`hex-lint`](https://github.com/igouss/hex-lint), [`effect-audit`](https://github.com/igouss/effect-audit),
-and [`req`](https://github.com/igouss/req). The other gates are the `gates` crate of this workspace.
+and [`req`](https://github.com/igouss/req).
 
 ## The layers
 
@@ -45,8 +45,6 @@ Each is a crate; dependencies only point inward.
 | Shell | `app` | the handler, each record type's policy, queries, the relay | core and ports |
 | Adapters | `adapter-sqlite`, `adapter-memory`, `adapter-postgres`, `adapter-http` | a store, on SQLite, in memory or on Postgres; HTTP and Datastar server-sent events | the outside world |
 | Root | `server` | `main()`, which plugs adapters into the shell and runs the relay | everything |
-
-The generated picture is [`views/crates.md`](views/crates.md).
 
 ## What a request does
 
@@ -105,7 +103,7 @@ example compiling until your first lifecycle works end to end; it is the form yo
 | `ports/src/` | keep, byte for byte |
 | `adapter-sqlite/`, `adapter-memory/`, `adapter-postgres/` | keep the one store adapter your service uses, byte for byte, with its tests; delete the others with their workspace member lines. Without `adapter-postgres`, delete the `postgres` recipes and the `postgres` job too |
 | `app/src/lib.rs`, `domain/src/lib.rs` | keep; only their `pub mod` lines change |
-| `clippy.toml`, `rustfmt.toml`, the root `Cargo.toml`, `gates/`, `CLAUDE.md`, `.req/`, `requirements.toon`, `docs/`, `LICENSE-*`, `.gitignore` | keep |
+| `clippy.toml`, `rustfmt.toml`, the root `Cargo.toml`, `CLAUDE.md`, `.req/`, `requirements.toon`, `docs/`, `LICENSE-*`, `.gitignore` | keep |
 | `domain/src/task.rs`, `payment.rs`, `fulfilment.rs`; `app/src/tasks.rs`, `payments.rs`, `board.rs` | replace with your lifecycles, policies and queries |
 | `adapter-sqlite/tests/store.rs`, `domain/tests/stored_encoding.rs` | port: keep every assertion's intent, swap the example types for yours |
 | `adapter-http/src/`, `adapter-http/tests/routes/` | keep `blocking`, `Changes`, the frame encoding and the request span (rename its `task` and `payment` fields); replace the routes, the page and the renderers |

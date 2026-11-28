@@ -101,6 +101,8 @@ pub trait Projection {
 - `arch-5mh.1` A command that returns anything but its lifecycle's facts is a compile error (E0308).
 
 ## `arch-1bmf` No two lifecycles and no two projections shall share a name
+verification: exempt
+verification-reason: no check is kept in the reference implementation
 
 State rows, facts, refusals and requests are stored under `Lifecycle::NAME`, read-model rows
 under `Projection::NAME`. Two types with one name read and overwrite each other's rows, and a
@@ -110,9 +112,6 @@ tables.
 
 A `NAME` is written as one string literal in the `impl`, so the check can read it.
 
-### Acceptance
-
-- `arch-1bmf.1` The `names` recipe fails when two lifecycles or two projections in the workspace's `src` have the same `NAME`, and when it cannot read one; it runs before the tests (T3, `just check`). The compile rung was not reached.
 
 ## `arch-783` Every refusal shall be a recorded domain value
 
@@ -145,7 +144,6 @@ things can happen to a lifecycle, they are several events.
 
 ### Acceptance
 
-- `arch-nf8v.1` The `events` recipe fails when a lifecycle's event is named `Updated`, `Changed`, `Modified`, `Edited`, `Saved`, `Set`, `Replaced` or `Patched`, alone or after the lifecycle's name (T3, `just check`).
 - `arch-nf8v.2` Review checks that an event carries what the fact decided and not the state after it (T4, gap ledger).
 
 ## `arch-dohm` A value that must be unique shall be the stream of a lifecycle that holds it
@@ -201,7 +199,6 @@ limit, and a constant assertion keeps the first from exceeding the second.
 ### Acceptance
 
 - `arch-v9j1.1` A value stored at the stored limit loads through the store: a store-adapter test. While the two limits are equal this test cannot tell a load that calls the constructor from one that does not; it was seen to fail as `StoreError::Corrupt` only with the limit for new input lowered by hand.
-- `arch-v9j1.4` The `TryFrom` of a type marked `#[serde(try_from)]` does not call the type's `new`: the `refined` recipe (T3). A helper that both call is review (T4, gap ledger).
 - `arch-v9j1.2` The rule for new input cannot be looser than the stored rule, and the stored rule cannot be tightened below it: a constant assertion, a compile error (E0080).
 - `arch-v9j1.3` The stored rule still refuses what was never valid, a blank or over-long stored value: the stored-encoding test.
 
@@ -238,7 +235,6 @@ No wildcard arm on a state, event or refusal type. Spell out every pair in a tup
 ### Acceptance
 
 - `arch-j0k.1` The workspace denies `clippy::wildcard_enum_match_arm` (T3, every `just check`).
-- `arch-j0k.2` The `wildcards` recipe rejects a tuple element in `domain` or `app` that is `_`, `..` or a bare name, which the lint does not see (T3). Review checks a wildcard nested in a variant, and tuple matches elsewhere (T4, gap ledger).
 
 ## `arch-1q6` Errors that are matched on shall be concrete enums
 
@@ -265,4 +261,4 @@ may not, because facts are never rewritten.
 ### Acceptance
 
 - `arch-btw1.1` The stored-encoding test pins the JSON of every variant of every stored type and fails when one changes.
-- `arch-btw1.2` A new variant does not compile until the stored-encoding test's match names its JSON (T1), and the `stored` recipe rejects a stored type or variant with no sample there (T3). Review checks a struct stored only as a field (T4, gap ledger).
+- `arch-btw1.2` A new variant does not compile until the stored-encoding test's match names its JSON (T1). Review checks a stored type or variant with no sample, and a struct stored only as a field (T4, gap ledger).

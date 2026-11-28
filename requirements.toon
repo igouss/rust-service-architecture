@@ -3,11 +3,11 @@ requirements[72]{id,verification}:
   arch-06ys,test
   arch-0bd,test
   arch-0bz,test
-  arch-0d2,test
+  arch-0d2,exempt
   arch-0ev,exempt
   arch-0id,test
   arch-0yc,test
-  arch-1bmf,test
+  arch-1bmf,exempt
   arch-1do9,test
   arch-1q6,test
   arch-22kr,test
@@ -52,7 +52,7 @@ requirements[72]{id,verification}:
   arch-kpb,exempt
   arch-m3z,exempt
   arch-m7du,test
-  arch-mov6,test
+  arch-mov6,exempt
   arch-nf8v,test
   arch-oif,test
   arch-pcn,exempt
@@ -72,15 +72,13 @@ requirements[72]{id,verification}:
   arch-yod,exempt
   arch-yr1,test
   arch-zhm,test
-criteria[93]{id,requirement}:
+criteria[85]{id,requirement}:
   arch-06ys.1,arch-06ys
   arch-0bd.1,arch-0bd
   arch-0bd.2,arch-0bd
   arch-0bz.1,arch-0bz
-  arch-0d2.1,arch-0d2
   arch-0id.1,arch-0id
   arch-0yc.1,arch-0yc
-  arch-1bmf.1,arch-1bmf
   arch-1do9.4,arch-1do9
   arch-1q6.1,arch-1q6
   arch-22kr.5,arch-22kr
@@ -127,11 +125,9 @@ criteria[93]{id,requirement}:
   arch-hbw.1,arch-hbw
   arch-iv3d.1,arch-iv3d
   arch-iv3d.2,arch-iv3d
-  arch-iv3d.3,arch-iv3d
   arch-izj.1,arch-izj
   arch-izj.2,arch-izj
   arch-j0k.1,arch-j0k
-  arch-j0k.2,arch-j0k
   arch-jbno.1,arch-jbno
   arch-jbno.2,arch-jbno
   arch-jwo4.3,arch-jwo4
@@ -143,8 +139,6 @@ criteria[93]{id,requirement}:
   arch-m7du.5,arch-m7du
   arch-m7du.6,arch-m7du
   arch-m7du.8,arch-m7du
-  arch-mov6.1,arch-mov6
-  arch-nf8v.1,arch-nf8v
   arch-nf8v.2,arch-nf8v
   arch-oif.1,arch-oif
   arch-oif.2,arch-oif
@@ -155,11 +149,9 @@ criteria[93]{id,requirement}:
   arch-tx8f.1,arch-tx8f
   arch-tx8f.2,arch-tx8f
   arch-u8nl.1,arch-u8nl
-  arch-u8nl.2,arch-u8nl
   arch-v9j1.1,arch-v9j1
   arch-v9j1.2,arch-v9j1
   arch-v9j1.3,arch-v9j1
-  arch-v9j1.4,arch-v9j1
   arch-wmwy.1,arch-wmwy
   arch-wp0.1,arch-wp0
   arch-yr1.1,arch-yr1

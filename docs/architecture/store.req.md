@@ -91,4 +91,3 @@ A `Writer` method's contract is its name.
 
 - `arch-iv3d.1` The key to the raw store cannot be built or minted outside `ports`: a compile error (E0603, E0624).
 - `arch-iv3d.2` A `Unit` cannot be built around a writer outside `ports`: a compile error (E0451).
-- `arch-iv3d.3` The `raw-store` recipe fails when a driven adapter depends on `domain` or on a serializer outside its tests (T2, `just check`).

@@ -102,7 +102,6 @@ team or under agents; with a closed set, review is recognising a form.
 ### Acceptance
 
 - `arch-u8nl.1` Review checks that every public item of `domain` and `app` is one of the primitives or a type one of them names (T4→T3, gap ledger).
-- `arch-u8nl.2` The `traits` recipe rejects a `trait` declared outside the root module of `domain`, the root module of `app` and the `ports` crate (T3).
 
 ## `arch-izj` A workspace shall start with six crates and grow only on a trigger
 

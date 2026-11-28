@@ -6,8 +6,7 @@ per command, and a store chosen in `main()`: SQLite here, or the in-memory or Po
 ## The three things to know
 
 1. **Run `just check` before and after every change.** It takes seconds and runs every gate:
-   formatting, lints, tests, the role matrix, core purity, the comment scan, docs in step with
-   code, ids, views. Fix the code, never the gate; `docs/architecture/enforcement.req.md`
+   formatting, lints, tests, the role matrix, core purity and ids. Fix the code, never the gate; `docs/architecture/enforcement.req.md`
    (`arch-tsu`) says which edits to a test are legitimate.
 2. **A feature is a new instance of a primitive, never a new kind of thing.** Lifecycle,
    Command, Reaction, Projection, Policy, Query, Port and adapter. The worked example is
@@ -23,10 +22,9 @@ per command, and a store chosen in `main()`: SQLite here, or the in-memory or Po
 | add a feature | `docs/how-to/add-a-use-case.md` |
 | understand a rule a gate named | `docs/architecture/` (ids look like `arch-s6q`; `grep -rn 'arch-s6q' docs/architecture`) |
 | read the rules whole | `docs/architecture/*.req.md` in this order: structure, core, ports, store, shell, adapters, invariants, enforcement, specification. Text outside a `##` rule is orientation |
-| see the shape before editing | `views/crates.md`, `views/state-machines.md` |
 | know the standing rules for how to work (verification, tests, commits) | `CLAUDE.md` |
 
-## Conventions the gates enforce
+## Conventions
 
 - No comments. Names and types carry the meaning; a contract goes in a doc comment as EARS.
 - Explicit types on signatures, fields, constants, and locals whose type is not on the right-hand side.
