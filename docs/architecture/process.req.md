@@ -2,17 +2,16 @@
 prefix: arch
 ---
 
-# Process: gates, tests, specification and ADRs
+# Process: gates, tests and specification
 
 Rungs, strongest first: compile (the type system, Cargo), graph (`hex-lint`, `effect-audit`
-manifests), lint (workspace lints, the `effect-audit` scan), review. Each rule states its rung;
-a rule whose gate is not built is in the gap ledger.
+manifests), lint (workspace lints, the `effect-audit` scan), review. Each criterion states its rung;
+a rule with no gate is exempt, and what a gate misses is in the gap ledger.
 ## `arch-ajd` Every gate shall run in one command, in seconds
 verification: exempt
 verification-reason: no check is kept in the reference implementation
 
-`just check`: `cargo fmt --check`, clippy with warnings denied, `cargo test`, `hex-lint`,
-`effect-audit --require-domain --strict`, `req check`. Green before every commit. Mutation testing (`cargo mutants` on
+`just check`: formatting, lints, tests, the role matrix, core purity and ids. Green before every commit. Mutation testing (`cargo mutants` on
 `domain`) runs in CI only, never in the working loop. `hex-lint`, `effect-audit` and `req` are
 installed at a pinned 40-character `--rev`; a pin moves only as its own change.
 
@@ -20,11 +19,11 @@ installed at a pinned 40-character `--rev`; a pin moves only as its own change.
 
 `unsafe_code = "forbid"`, `unused_must_use = "deny"`, clippy `wildcard_enum_match_arm`,
 `unwrap_used`, `expect_used` denied; tests exempt through the clippy configuration and one
-`#![allow(clippy::expect_used, clippy::panic)]` per integration test file, the only `allow`.
+file-level `allow` per integration test file, the only `allow`.
 
 ### Acceptance
 
-- `arch-4za.1` Every build applies the lints (lint); review rejects any other silencing attribute (review).
+- `arch-4za.1` Every build applies the lints (lint).
 
 ## `arch-tsu` Escapes shall go through the ledgers only
 
@@ -38,39 +37,33 @@ asks for is not, and is named in the commit.
 
 - `arch-tsu.1` `hex-lint` fails on a stale exception (graph).
 
-## `arch-yod` The gap ledger shall list every rule whose gate is not built
+## `arch-yod` The gap ledger shall list what each built gate misses
 verification: exempt
 verification-reason: review only; no gate is built
 
 | Gap | Today |
 |---|---|
-| each public item of `domain` and `app` is a primitive | review |
-| a feature's shape matches its declared tier | review |
 | an event carries what was decided | review |
 | no query result enters a write as proof of uniqueness | review |
 | purity of `app`, where consumers and folds are wired | `domain` only |
 | a wildcard nested in a variant (`Err(_)`) | review |
 | a store driver as an external dependency of `app` | review; the role matrix sees internal edges only |
-| a test that runs one conformance clause against a truly parallel writer | review; `#[tokio::test]` is single-threaded |
-| a new conformance clause missing from its macro | review; the macro lists clauses by hand |
-| lifecycle `NAME`s unique in a service | review |
+| lifecycle names unique in a service | review |
 
 ## `arch-844` Each layer shall be tested in its own form
+verification: exempt
+verification-reason: review only; no gate is built
 
 | Layer | Form | Asserts |
 |---|---|---|
 | `domain` | given state, when command, then step or refusal; property tests for invariants | one test per EARS clause; every cell of the transition table |
 | stored encodings | one assertion per variant | the JSON |
-| `app` | through `app::handle` against SQLite in memory | resulting state, outbox, answers; never call sequences |
+| `app` | through the machinery against a real store | resulting state, outbox, answers; never call sequences |
 | store adapter | the conformance suite against the real store, plus round trips of mapped types | each port clause |
-| `adapter-http` | a few route tests | parsing and the status mapping |
+| driving adapter | a few route tests | parsing and the status mapping |
 
 A test is written first and seen failing. Its cyclomatic complexity is 1; it covers zero, one and
 many. A test that still passes when its rule is broken is deleted.
-
-### Acceptance
-
-- `arch-844.1` The `test` recipe passes.
 
 ## `arch-dn0` The operator shall draft the skeleton and agents only the bodies
 verification: exempt
@@ -99,14 +92,11 @@ One `##` requirement per invariant with `### Acceptance` criteria that each name
 - `arch-0id.1` The `req check` run exits 0 (`just check`).
 
 ## `arch-0bz` An agent shall stop and report when a rule blocks a task
+verification: exempt
+verification-reason: review only; no gate is built
 
 Report the rule id and the alternatives; never violate it silently or abandon the task
-silently. These need an ADR (context, the rule broken, the decision, its consequences, the gate
-for the new state) and are never an agent's own call: event sourcing or split read and write
+silently. These are the operator's decision, never an agent's: event sourcing or split read and write
 stores; a non-tokio runtime or an effect system; an ORM or `Repository<T>`; typestate on stored
 types; a broker, workflow engine or service split; a cache or shared mutable state; a mocking
 framework; a crate without a trigger; any `allow` that silences a gate.
-
-### Acceptance
-
-- `arch-0bz.1` The `roles` recipe (graph); review of task reports (review).

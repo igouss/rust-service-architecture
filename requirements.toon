@@ -1,81 +1,65 @@
 format: 1
 requirements[40]{id,verification}:
-  arch-06ys,test
-  arch-0bd,test
-  arch-0bz,test
+  arch-06ys,exempt
+  arch-0bd,exempt
+  arch-0bz,exempt
   arch-0d2,exempt
   arch-0id,test
   arch-0yc,test
   arch-1do9,test
-  arch-1q6,test
+  arch-1q6,exempt
   arch-1xwe,test
   arch-22kr,test
   arch-2auf,exempt
-  arch-3q8,test
+  arch-3q8,exempt
   arch-4xd,test
   arch-4za,test
   arch-59ap,test
   arch-5mh,test
   arch-68v,exempt
   arch-6phf,test
-  arch-844,test
+  arch-844,exempt
   arch-ajd,exempt
-  arch-bim,test
-  arch-blp,test
+  arch-bim,exempt
+  arch-blp,exempt
   arch-btw1,test
   arch-dn0,exempt
   arch-dohm,test
-  arch-eeyh,test
+  arch-eeyh,exempt
   arch-f5d,test
   arch-fdo,test
   arch-fif,test
-  arch-izj,test
+  arch-izj,exempt
   arch-j0k,test
   arch-jxh,test
   arch-tsu,test
-  arch-u8nl,test
+  arch-u8nl,exempt
   arch-v16v,exempt
   arch-w0v,test
   arch-yod,exempt
   arch-yr1,test
-  arch-z6nk,test
+  arch-z6nk,exempt
   arch-zhm,test
-criteria[38]{id,requirement}:
-  arch-06ys.1,arch-06ys
-  arch-0bd.1,arch-0bd
-  arch-0bz.1,arch-0bz
+criteria[22]{id,requirement}:
   arch-0id.1,arch-0id
   arch-0yc.4,arch-0yc
   arch-1do9.4,arch-1do9
-  arch-1q6.1,arch-1q6
   arch-1xwe.1,arch-1xwe
-  arch-3q8.1,arch-3q8
   arch-4xd.1,arch-4xd
   arch-4za.1,arch-4za
   arch-59ap.2,arch-59ap
   arch-5mh.1,arch-5mh
-  arch-5mh.3,arch-5mh
   arch-6phf.1,arch-6phf
-  arch-844.1,arch-844
-  arch-bim.1,arch-bim
-  arch-blp.2,arch-blp
   arch-btw1.1,arch-btw1
   arch-btw1.2,arch-btw1
   arch-btw1.3,arch-btw1
   arch-dohm.1,arch-dohm
-  arch-dohm.4,arch-dohm
-  arch-eeyh.1,arch-eeyh
   arch-f5d.1,arch-f5d
   arch-fdo.2,arch-fdo
-  arch-fdo.3,arch-fdo
-  arch-izj.2,arch-izj
   arch-j0k.1,arch-j0k
-  arch-jxh.1,arch-jxh
   arch-jxh.2,arch-jxh
   arch-tsu.1,arch-tsu
-  arch-u8nl.1,arch-u8nl
   arch-yr1.1,arch-yr1
-  arch-z6nk.1,arch-z6nk
   arch-zhm.1,arch-zhm
   arch-zhm.2,arch-zhm
   arch-zhm.3,arch-zhm

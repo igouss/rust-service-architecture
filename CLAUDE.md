@@ -3,7 +3,7 @@
 These are the operator's standing rules, copied here so an agent working in this repository,
 or in a service built from it, follows them without access to the operator's own settings.
 Read [`AGENTS.md`](AGENTS.md) first for this repository's entry point; where a rule below names
-a gate, `just check` and `just mutants` are that gate here. Rule ids (`cm-…`) are cited the way
+a gate, `just check` is that gate here. Rule ids (`cm-…`) are cited the way
 the architecture's own rules (`arch-…`) are.
 
 Two references in the rules point outside this repository: "the guides" are the rule documents
@@ -58,7 +58,7 @@ The most expensive mistakes come from a false green, gates smiling the whole way
 Form follows the layer; the per-layer forms (acceptance, entity, control, boundary) are in the guides. Always:
 
 - cm-1qk Mutation testing runs in continuous integration, never in the working loop: it must not slow a change down or interrupt an agent. Do not run the mutation tool before closing work unless asked. When the CI job reports a survivor, a follow-up adds the test. A test that kills no mutant is evidence of nothing; CI is where that is found out.
-- cm-k9e For a contract or spec with several clauses, write one test per clause. The mutation job in CI plants a mutant per clause and reports a clause whose test rejects nothing; a clause that kills nothing constrains nothing, however green it verifies.
+- cm-k9e For a contract or spec with several clauses, write one test per clause. A clause that kills nothing constrains nothing, however green it verifies.
 - cm-dqy **Prune what a proof covers.** Once a property is proved and the proof runs in CI, delete the example tests that only re-check it; keep the tests that guard the trusted boundary (cm-t37). Before deleting, run the mutation tool: the proof must kill every mutant those tests killed. Pruning is its own commit (cm-uom), never part of getting a change green (cm-shm). Force: a re-check of a proved property costs CI time and maintenance and adds no evidence.
 - cm-o9o Cyclomatic complexity of a test is 1: a looping test has its own bugs and hides which case failed.
 - cm-srn Test zero, one, and many — two counts as many — for each input or output that is a collection or a count. Bugs live at the boundaries.
@@ -66,27 +66,16 @@ Form follows the layer; the per-layer forms (acceptance, entity, control, bounda
 
 # Documentation
 
-- cm-eds Docs state current invariants, the force behind each, and a pointer to the gate that enforces it. A restated check is a second source of truth that drifts. History lives in git and ADRs.
-- cm-e2y An ADR is a transformation record: weakest part at the time, forces in conflict, move taken, what it preserved, what would reverse it. "We chose X" alone gets misapplied the next time the forces differ.
+- cm-eds Docs state current invariants, the force behind each, and a pointer to the gate that enforces it. A restated check is a second source of truth that drifts. History lives in git.
 - cm-k7c **No code comments.** Names and types carry the what; a why the code can't show goes in the project's docs. Two things survive: toolchain directives (shebang, `@ts-expect-error`, and their kin), and a contract in a doc comment on the item it binds (EARS clauses, `Covers:` on a test). Enforce it with a gate (cm-8gv).
-
-# Views
-
-Gates say pass or fail; they show nothing. The system now grows faster than I can read it, so I need several views of the same structure (Engelbart), each regenerated from the code or a run.
-
-- cm-zkd Diagrams are generated from code, never authored: a hand-drawn diagram is a master plan.
-- cm-83x Every project has one command that regenerates its views from the current tree: the module/crate dependency graph; for each state type (cm-prk), the state machine extracted from its `decide` and `evolve`; and a hot-path map from a profile of a representative run. An earned view (one I actually use) joins that set.
-- cm-nr1 A static view (dependency graph, state machine) is checked by its consequence (cm-clt): CI regenerates it and fails on a diff, the way a stale lockfile does. A view that can drift is a hand-drawn diagram with a delay. A profile-derived view (hot-path map) differs every run, so CI regenerates and publishes it but never diffs it (cm-j6g).
-- cm-7aa A structural move (cm-dr0) shows the before and after views of the part it moves. The diagnosis names the weakest part; the view shows me where it is.
-- cm-wue When a view is for me to look at, publish it as an Artifact (interactive: collapse, filter, click through to file:line) rather than a PNG in scrollback.
 
 # Instruments
 
 Custom tools are now cheap enough to build for one problem and throw away. Engelbart had to build NLS to get his views; you can get one in an hour and discard it afterward.
 
-- cm-cdv When a problem needs seeing rather than checking, build an instrument for it before reading raw output: a visualizer for this GC heap dump, a replay tool for this PLC trace, a query tool over this one codebase. Publish it as an Artifact (cm-wue) over the real data, linking back to file:line or offset.
+- cm-cdv When a problem needs seeing rather than checking, build an instrument for it before reading raw output: a visualizer for this GC heap dump, a replay tool for this PLC trace, a query tool over this one codebase. Publish it as an Artifact over the real data, linking back to file:line or offset.
 - cm-27o An instrument is a measuring device, so it can lie (cm-la6). Before trusting what it shows, run it on a case whose answer you already know (cm-yy5).
-- cm-t81 Disposable by default: discard it once the question is answered. One I reach for a second time has earned its place (cm-xrl) and joins the project's views (cm-83x) with a generator and a gate.
+- cm-t81 Disposable by default: discard it once the question is answered. One I reach for a second time has earned its place (cm-xrl) and joins the project with a generator and a gate.
 
 # Methodology
 
@@ -102,7 +91,7 @@ I use you as an opponent, not only as a builder. My job is setting goals, formin
 The system grows faster than I can read it; my understanding has to grow too, and it only grows by my own effort. Help me practise; never practise for me.
 
 - cm-ayq **Explain back.** Before I accept a change, I state what it does and why; you check my explanation against the code, not the other way round. Name each gap or error with file:line; don't replace my explanation with yours.
-- cm-p1h **Spaced repetition** (Matuschak and Nielsen's mnemonic medium). When a session teaches me something worth keeping, turn it into review cards inside the material it came from — the guide, ADR, or doc — not into a separate deck. One fact per card, its answer in a phrase.
+- cm-p1h **Spaced repetition** (Matuschak and Nielsen's mnemonic medium). When a session teaches me something worth keeping, turn it into review cards inside the material it came from — the guide or doc — not into a separate deck. One fact per card, its answer in a phrase.
 - cm-xwy **Deliberate practice.** When I ask for exercises (Rust, formal methods), set them at the edge of my ability, grade my answers against stated criteria, and move the edge from the results.
 - cm-ojg The trap is letting you do the practice for me. In an exercise, give no solution and no code: a hint only when I ask, the smallest one that unblocks me.
 

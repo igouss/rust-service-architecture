@@ -24,23 +24,23 @@ No `app` code, no state `enum`, no events.
 1. Operator first: the state, event and refusal enums, the command structs, the EARS clauses
    in each command's doc comment, the transition table (`arch-dn0`, `arch-0d2`).
 2. Bodies: `impl Command`, `evolve`. One test per clause, calling `decide` directly; every
-   cell of the table covered. Add each new variant to the stored-encoding test (`arch-btw1`).
+   cell of the table covered. Pin each new variant's stored encoding (`arch-btw1`).
 3. A unique value is a `Claim` in the step (`arch-dohm`), never a query first.
-4. The route builds the command (time and ids as fields), calls `app::handle` with the caller's
-   `Idempotency-Key` (`arch-59ap`), and maps the answer through `ApiError` (`arch-1q6`).
+4. The route builds the command (time and ids as fields), calls the machinery with the caller's
+   `Idempotency-Key` (`arch-59ap`), and maps the answer through the one error mapping (`arch-1q6`).
 5. Reads are port methods returning views (`arch-3q8`).
 
 ## 4. Tier 2: a process
 
 A lifecycle like any other. What changes another stream or calls another system is a request or
 an event in the step, handled by a consumer registered in `main()` (`arch-w0v`). A gateway's
-reply is a command back on the issuing stream (`From<Reply>`); a request that will never be
-performed arrives as the command built from `Undelivered<Request>` (`arch-22kr`). Consumers
+reply is a command back on the issuing stream; a request that will never be performed arrives
+as a command saying so (`arch-22kr`). Consumers
 are idempotent on the entry id (`arch-fif`).
 
 ## Stop and ask
 
 Stop with the rule id instead of working around it when the change needs a new crate, a
 dependency in `domain` or `ports`, a change to an existing port signature or stored variant, an
-`allow`, a lint change, or anything in the ADR list (`arch-0bz`). A new variant, command, record
+`allow`, a lint change, or anything `arch-0bz` lists. A new variant, command, record
 or lifecycle for the feature you were asked for is the expected path.
