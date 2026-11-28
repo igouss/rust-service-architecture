@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+subject="$(head -n 1 "$1")"
+types='feat|fix|chore|docs|style|refactor|perf|test|tests|build|ci|revert'
+if ! grep -Eq '^[a-z0-9-]+(, [a-z0-9-]+)*: ' <<<"$subject"; then
+    echo "commit-msg: the subject is not '<scope>: <description>' (arch-049): $subject" >&2
+    exit 1
+fi
+scopes="${subject%%: *}"
+for scope in ${scopes//, / }; do
+    if grep -Eqx "$types" <<<"$scope"; then
+        echo "commit-msg: $scope is a type; a scope names the area changed (arch-049): $subject" >&2
+        exit 1
+    fi
+done

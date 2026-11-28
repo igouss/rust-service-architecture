@@ -36,5 +36,5 @@ named `<f>-<directory>`.
 | `features/<f>/http` | driving adapter | the feature's routes and DTOs |
 | `features/<f>/sqlite` | driven adapter | the feature's own tables and port implementation (Tier 0) |
 
-The kits are tagged as adapters until `hex-lint` has kit roles; each edge into a kit is listed in
-`hex-lint-exceptions.toml`. Another store is another kit and one store crate per Tier 0 feature.
+Another store is another kit and one store crate per Tier 0 feature. To install the git hooks
+(`arch-ajd`, `arch-049`): `just hooks`.

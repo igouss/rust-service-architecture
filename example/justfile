@@ -1,6 +1,6 @@
 default: check
 
-[doc("The example's gates: formatting, lints, the layout, the role matrix and core purity. Seconds, not minutes.")]
+[doc("arch-ajd: every gate, in seconds; the pre-commit hook runs it.")]
 check: fmt clippy layout roles purity
 
 [doc("Serve the example on 127.0.0.1:3000, storing in service.db.")]
@@ -36,6 +36,10 @@ layout:
         echo "$findings"
         exit 1
     fi
+
+[doc("arch-ajd, arch-049: install the pre-commit and commit-msg hooks in this clone.")]
+hooks:
+    git config core.hooksPath "$(git rev-parse --show-prefix)hooks"
 
 [doc("arch-jxh, arch-yr1: every dependency edge fits the role matrix and stays in its context.")]
 roles:

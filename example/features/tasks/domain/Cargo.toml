@@ -6,7 +6,7 @@ edition.workspace = true
 [package.metadata.hex-arch]
 role = "domain"
 context = "example"
-pure-deps = ["domain", "serde"]
+pure-deps = ["serde"]
 
 [dependencies]
 domain = { path = "../../../crates/domain" }
