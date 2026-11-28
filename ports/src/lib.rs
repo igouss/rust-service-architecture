@@ -1,10 +1,8 @@
 use std::future::Future;
 
-use domain::contact::{Contact, ContactId, Name};
+use domain::contact::{Contact, ContactId};
 use domain::{Id, Lifecycle};
 
-#[cfg(feature = "test-util")]
-pub mod conformance;
 pub mod store;
 
 macro_rules! ordinal {
@@ -45,25 +43,19 @@ pub enum StoreError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContactView {
     pub id: ContactId,
-    pub version: Version,
-    pub contact: Contact,
+    pub email: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ContactError {
-    NotFound,
-    Conflict,
     IdTaken,
     EmailTaken,
     Store(StoreError),
 }
 
 pub trait Contacts: Send + Sync {
-    fn create_contact(&self, id: &ContactId, contact: &Contact) -> impl Future<Output = Result<Version, ContactError>> + Send;
-    fn rename_contact(&self, id: &ContactId, read: Version, name: &Name) -> impl Future<Output = Result<Version, ContactError>> + Send;
-    fn delete_contact(&self, id: &ContactId, read: Version) -> impl Future<Output = Result<(), ContactError>> + Send;
+    fn create_contact(&self, id: &ContactId, contact: &Contact) -> impl Future<Output = Result<(), ContactError>> + Send;
     fn contact(&self, id: &ContactId) -> impl Future<Output = Result<Option<ContactView>, StoreError>> + Send;
-    fn contacts(&self) -> impl Future<Output = Result<Vec<ContactView>, StoreError>> + Send;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

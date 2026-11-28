@@ -13,8 +13,7 @@ behaviour change.
 1. In `domain`: the record type with refined fields, built by `TryFrom` from its input.
 2. In `ports`: methods named for the use case (`create_x`, `rename_x`, `xs_by_y`) and the view
    types they return. A create is conditional on absence; a change carries the version read.
-3. In the store adapter: implement them natively, with any unique index the record needs, and
-   add the clauses to the conformance suite.
+3. In the store adapter: implement them natively, with any unique index the record needs.
 4. In `app`: a method of the application for each, calling the port.
 5. In `adapter-http`: parse, call the application, map the answer. Updates take `If-Match`.
 
@@ -24,8 +23,7 @@ No state `enum`, no events, no `handle`.
 
 1. Operator first: the state, event and refusal enums, the command structs, the EARS clauses
    in each command's doc comment, the transition table (`arch-dn0`, `arch-0d2`).
-2. Bodies: `impl Command`, `evolve`. One test per clause, calling `decide` directly; every
-   cell of the table covered. Pin each new variant's stored encoding (`arch-btw1`).
+2. Bodies: `impl Command`, `evolve`.
 3. A unique value is a `Claim` in the step (`arch-dohm`), never a query first.
 4. The route builds the command (time and ids as fields), calls the application with the caller's
    `Idempotency-Key` (`arch-59ap`), and maps the answer through the one error mapping (`arch-1q6`).

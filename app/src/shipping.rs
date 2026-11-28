@@ -20,7 +20,7 @@ impl<K: Store> Consumer<Payment> for ShipWhenCharged<K> {
                     .await
                     .map(|_answer: Answer<ShipmentRefusal>| ())
             }
-            PaymentEvent::Authorized { .. } | PaymentEvent::ChargeRequested { .. } | PaymentEvent::Failed { .. } => Ok(()),
+            PaymentEvent::ChargeRequested { .. } | PaymentEvent::Failed => Ok(()),
         }
     }
 }

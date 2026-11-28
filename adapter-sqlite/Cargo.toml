@@ -14,9 +14,5 @@ ports = { path = "../ports" }
 rusqlite = { workspace = true }
 tokio = { workspace = true, features = ["rt"] }
 
-[dev-dependencies]
-ports = { path = "../ports", features = ["test-util"] }
-tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
-
 [lints]
 workspace = true

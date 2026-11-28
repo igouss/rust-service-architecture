@@ -1,5 +1,5 @@
 use domain::{Claim, Id, Lifecycle, StepOf};
-use ports::store::{EntryKind, NewEntry, RawCommit, RawCommitted, Store, StoredState};
+use ports::store::{EntryKind, NewEntry, RawCommit, RawCommitted, Store};
 use ports::{StoreError, Version};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -24,23 +24,6 @@ pub async fn load<S: Lifecycle, K: Store>(store: &K, id: &Id<S>) -> Result<Loade
             state: S::initial(),
         }),
     }
-}
-
-pub async fn states<S: Lifecycle, K: Store>(store: &K) -> Result<Vec<(Id<S>, Loaded<S>)>, StoreError> {
-    let stored: Vec<(String, StoredState)> = store.states(S::NAME).await?;
-    stored
-        .into_iter()
-        .map(|(stream, stored): (String, StoredState)| {
-            let state: S = decoded(S::NAME, &stored.state)?;
-            Ok((
-                Id::new(stream),
-                Loaded {
-                    version: stored.version,
-                    state,
-                },
-            ))
-        })
-        .collect()
 }
 
 pub async fn repeated<S: Lifecycle, K: Store>(store: &K, id: &Id<S>, key: &Key) -> Result<Option<Version>, StoreError> {

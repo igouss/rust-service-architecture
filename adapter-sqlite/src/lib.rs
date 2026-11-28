@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use ports::store::{Entry, EntryKind, NewEntry, RawCommit, RawCommitted, Store, StoredState};
-use ports::{ContactError, EntryId, Moment, StoreError, Version};
+use ports::{EntryId, Moment, StoreError, Version};
 use rusqlite::{params, Connection, OptionalExtension, Row, Transaction, TransactionBehavior};
 
 mod contacts;
@@ -37,21 +37,12 @@ CREATE TABLE IF NOT EXISTS entries (
 );
 CREATE TABLE IF NOT EXISTS contacts (
     id TEXT PRIMARY KEY,
-    version INTEGER NOT NULL,
-    name TEXT NOT NULL,
     email TEXT NOT NULL UNIQUE
 ) WITHOUT ROWID;
 ";
 
 const BUSY: Duration = Duration::from_secs(5);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Durability {
-    Full,
-    Normal,
-}
-
-#[derive(Clone)]
 pub struct Sqlite {
     connection: Arc<Mutex<Connection>>,
 }
@@ -62,23 +53,6 @@ fn unavailable(error: rusqlite::Error) -> StoreError {
 
 fn corrupt(what: &str, cause: String) -> StoreError {
     StoreError::Corrupt { what: what.to_string(), cause }
-}
-
-fn read_fault(what: &'static str) -> impl Fn(rusqlite::Error) -> StoreError {
-    move |error: rusqlite::Error| {
-        let malformed: bool = matches!(
-            error,
-            rusqlite::Error::InvalidColumnType(..)
-                | rusqlite::Error::FromSqlConversionFailure(..)
-                | rusqlite::Error::IntegralValueOutOfRange(..)
-                | rusqlite::Error::Utf8Error(..)
-        );
-        if malformed {
-            corrupt(what, error.to_string())
-        } else {
-            unavailable(error)
-        }
-    }
 }
 
 fn counted(what: &'static str, value: i64) -> Result<u64, StoreError> {
@@ -104,26 +78,13 @@ fn kind_name(kind: EntryKind) -> &'static str {
 }
 
 impl Sqlite {
-    fn prepared(connection: Connection, durability: Durability) -> Result<Sqlite, StoreError> {
-        let synchronous: &str = match durability {
-            Durability::Full => "FULL",
-            Durability::Normal => "NORMAL",
-        };
+    pub fn open(path: &str) -> Result<Sqlite, StoreError> {
+        let connection: Connection = Connection::open(path).map_err(unavailable)?;
         connection.busy_timeout(BUSY).map_err(unavailable)?;
-        connection.pragma_update(None, "journal_mode", "WAL").map_err(unavailable)?;
-        connection.pragma_update(None, "synchronous", synchronous).map_err(unavailable)?;
         connection.execute_batch(SCHEMA).map_err(unavailable)?;
         Ok(Sqlite {
             connection: Arc::new(Mutex::new(connection)),
         })
-    }
-
-    pub fn open(path: &str, durability: Durability) -> Result<Sqlite, StoreError> {
-        Sqlite::prepared(Connection::open(path).map_err(unavailable)?, durability)
-    }
-
-    pub fn in_memory() -> Result<Sqlite, StoreError> {
-        Sqlite::prepared(Connection::open_in_memory().map_err(unavailable)?, Durability::Normal)
     }
 
     async fn blocking<T: Send + 'static>(&self, work: impl FnOnce(&mut Connection) -> T + Send + 'static) -> Result<T, StoreError> {
@@ -139,28 +100,10 @@ impl Sqlite {
     async fn store<T: Send + 'static>(&self, work: impl FnOnce(&mut Connection) -> Result<T, StoreError> + Send + 'static) -> Result<T, StoreError> {
         self.blocking(work).await?
     }
-
-    async fn contacts_write<T: Send + 'static>(
-        &self,
-        work: impl FnOnce(&mut Connection) -> Result<T, ContactError> + Send + 'static,
-    ) -> Result<T, ContactError> {
-        self.blocking(work).await.map_err(ContactError::Store)?
-    }
 }
 
 fn immediate(connection: &mut Connection) -> Result<Transaction<'_>, StoreError> {
     connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(unavailable)
-}
-
-fn stored_state(row: &Row<'_>) -> Result<(String, StoredState), StoreError> {
-    let fault = read_fault("states");
-    Ok((
-        row.get(0).map_err(&fault)?,
-        StoredState {
-            version: version_of("states", row.get(1).map_err(&fault)?)?,
-            state: row.get(2).map_err(&fault)?,
-        },
-    ))
 }
 
 fn state_of(connection: &Connection, lifecycle: &str, stream: &str) -> Result<Option<StoredState>, StoreError> {
@@ -169,7 +112,10 @@ fn state_of(connection: &Connection, lifecycle: &str, stream: &str) -> Result<Op
         .map_err(unavailable)?;
     let mut rows: rusqlite::Rows<'_> = statement.query(params![lifecycle, stream]).map_err(unavailable)?;
     match rows.next().map_err(unavailable)? {
-        Some(row) => stored_state(row).map(|(_stream, state): (String, StoredState)| Some(state)),
+        Some(row) => Ok(Some(StoredState {
+            version: version_of("states", row.get(1).map_err(unavailable)?)?,
+            state: row.get(2).map_err(unavailable)?,
+        })),
         None => Ok(None),
     }
 }
@@ -180,7 +126,7 @@ fn key_version(connection: &Connection, key: &str) -> Result<Option<Version>, St
         .map_err(unavailable)?
         .query_row(params![key], |row: &Row<'_>| row.get(0))
         .optional()
-        .map_err(read_fault("keys"))?;
+        .map_err(unavailable)?;
     found.map(|version: i64| version_of("keys", version)).transpose()
 }
 
@@ -237,12 +183,11 @@ fn committed(connection: &mut Connection, commit: &RawCommit) -> Result<RawCommi
 }
 
 fn entry(row: &Row<'_>) -> Result<Entry, StoreError> {
-    let fault = read_fault("entries");
-    let attempts: u64 = counted("entries", row.get(3).map_err(&fault)?)?;
+    let attempts: u64 = counted("entries", row.get(3).map_err(unavailable)?)?;
     Ok(Entry {
-        id: EntryId::new(counted("entries", row.get(0).map_err(&fault)?)?),
-        stream: row.get(1).map_err(&fault)?,
-        body: row.get(2).map_err(&fault)?,
+        id: EntryId::new(counted("entries", row.get(0).map_err(unavailable)?)?),
+        stream: row.get(1).map_err(unavailable)?,
+        body: row.get(2).map_err(unavailable)?,
         attempts: u32::try_from(attempts).map_err(|_large: std::num::TryFromIntError| corrupt("entries", format!("attempts {attempts} exceed u32")))?,
     })
 }
@@ -290,21 +235,6 @@ impl Store for Sqlite {
     async fn load(&self, lifecycle: &'static str, stream: &str) -> Result<Option<StoredState>, StoreError> {
         let stream: String = stream.to_string();
         self.store(move |connection: &mut Connection| state_of(connection, lifecycle, &stream)).await
-    }
-
-    async fn states(&self, lifecycle: &'static str) -> Result<Vec<(String, StoredState)>, StoreError> {
-        self.store(move |connection: &mut Connection| {
-            let mut statement: rusqlite::CachedStatement<'_> = connection
-                .prepare_cached("SELECT stream, version, state FROM states WHERE lifecycle = ?1 ORDER BY stream")
-                .map_err(unavailable)?;
-            let mut rows: rusqlite::Rows<'_> = statement.query(params![lifecycle]).map_err(unavailable)?;
-            let mut states: Vec<(String, StoredState)> = Vec::new();
-            while let Some(row) = rows.next().map_err(unavailable)? {
-                states.push(stored_state(row)?);
-            }
-            Ok(states)
-        })
-        .await
     }
 
     async fn repeated(&self, key: &str) -> Result<Option<Version>, StoreError> {

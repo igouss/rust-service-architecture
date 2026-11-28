@@ -49,7 +49,6 @@ pub struct Entry {
 
 pub trait Store: Send + Sync {
     fn load(&self, lifecycle: &'static str, stream: &str) -> impl Future<Output = Result<Option<StoredState>, StoreError>> + Send;
-    fn states(&self, lifecycle: &'static str) -> impl Future<Output = Result<Vec<(String, StoredState)>, StoreError>> + Send;
     fn repeated(&self, key: &str) -> impl Future<Output = Result<Option<Version>, StoreError>> + Send;
     fn commit(&self, commit: RawCommit) -> impl Future<Output = Result<RawCommitted, StoreError>> + Send;
     fn claim(

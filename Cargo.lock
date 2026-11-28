@@ -6,19 +6,13 @@ version = 4
 name = "adapter-http"
 version = "0.0.0"
 dependencies = [
- "adapter-sqlite",
  "app",
  "axum",
  "domain",
- "http-body-util",
  "ports",
  "serde",
  "serde_json",
- "tokio",
- "tower",
  "tracing",
- "tracing-subscriber",
- "uuid",
 ]
 
 [[package]]
@@ -35,12 +29,10 @@ dependencies = [
 name = "app"
 version = "0.0.0"
 dependencies = [
- "adapter-sqlite",
  "domain",
  "ports",
  "serde",
  "serde_json",
- "tokio",
 ]
 
 [[package]]
@@ -136,7 +128,6 @@ name = "domain"
 version = "0.0.0"
 dependencies = [
  "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -322,7 +313,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8dc09d2154098bbf4ef54eab6b117a3c24cbbffe94046b16ee6d6d4510584d3a"
 dependencies = [
  "cfg-if",
- "futures-util",
  "wasm-bindgen",
 ]
 
@@ -407,7 +397,6 @@ name = "ports"
 version = "0.0.0"
 dependencies = [
  "domain",
- "tokio",
 ]
 
 [[package]]
@@ -758,16 +747,6 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
-
-[[package]]
-name = "uuid"
-version = "1.29.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bed99139f7dac9b5cfe5f17be4d66dc7079a34dee1d74bcc77217119240e267c"
-dependencies = [
- "js-sys",
- "wasm-bindgen",
-]
 
 [[package]]
 name = "vcpkg"

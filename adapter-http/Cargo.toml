@@ -16,14 +16,6 @@ ports = { path = "../ports" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
-uuid = "1"
-
-[dev-dependencies]
-adapter-sqlite = { path = "../adapter-sqlite" }
-http-body-util = "0.1"
-tokio = { workspace = true, features = ["macros", "rt"] }
-tower = { version = "0.5", features = ["util"] }
-tracing-subscriber = { workspace = true }
 
 [lints]
 workspace = true

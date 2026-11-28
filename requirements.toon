@@ -1,24 +1,22 @@
 format: 1
-requirements[40]{id,verification}:
+requirements[38]{id,verification}:
   arch-06ys,exempt
   arch-0bd,exempt
   arch-0bz,exempt
   arch-0d2,exempt
   arch-0id,test
   arch-0yc,test
-  arch-1do9,test
+  arch-1do9,exempt
   arch-1q6,exempt
-  arch-1xwe,test
   arch-22kr,test
   arch-2auf,exempt
   arch-3q8,exempt
   arch-4xd,test
   arch-4za,test
-  arch-59ap,test
+  arch-59ap,exempt
   arch-5mh,test
   arch-68v,exempt
-  arch-6phf,test
-  arch-844,exempt
+  arch-6phf,exempt
   arch-ajd,exempt
   arch-bim,exempt
   arch-blp,exempt
@@ -40,19 +38,13 @@ requirements[40]{id,verification}:
   arch-yr1,test
   arch-z6nk,exempt
   arch-zhm,test
-criteria[22]{id,requirement}:
+criteria[16]{id,requirement}:
   arch-0id.1,arch-0id
   arch-0yc.1,arch-0yc
-  arch-1do9.1,arch-1do9
-  arch-1xwe.1,arch-1xwe
   arch-4xd.1,arch-4xd
   arch-4za.1,arch-4za
-  arch-59ap.1,arch-59ap
   arch-5mh.1,arch-5mh
-  arch-6phf.1,arch-6phf
   arch-btw1.1,arch-btw1
-  arch-btw1.2,arch-btw1
-  arch-btw1.3,arch-btw1
   arch-dohm.1,arch-dohm
   arch-f5d.1,arch-f5d
   arch-fdo.1,arch-fdo

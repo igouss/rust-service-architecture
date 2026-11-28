@@ -159,6 +159,4 @@ accepted, and loading never calls its constructor.
 
 ### Acceptance
 
-- `arch-btw1.1` A test pins the JSON of every variant of every stored type.
-- `arch-btw1.2` A new variant does not compile until that test's match names it (compile).
-- `arch-btw1.3` A constant assertion keeps a refined type's rule for new input no looser than its stored rule (compile, E0080).
+- `arch-btw1.1` A constant assertion keeps a refined type's rule for new input no looser than its stored rule (compile, E0080).

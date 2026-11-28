@@ -14,10 +14,5 @@ ports = { path = "../ports" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 
-[dev-dependencies]
-adapter-sqlite = { path = "../adapter-sqlite" }
-ports = { path = "../ports", features = ["test-util"] }
-tokio = { workspace = true, features = ["macros", "rt"] }
-
 [lints]
 workspace = true

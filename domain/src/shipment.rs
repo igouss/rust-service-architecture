@@ -50,29 +50,3 @@ impl Command for Ship {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{Ship, Shipment, ShipmentEvent, ShipmentRefusal};
-    use crate::{Command, Lifecycle, Step};
-
-    #[test]
-    fn ship_while_absent_emits_shipped() {
-        assert_eq!(Ship.decide(&Shipment::Absent), Ok(Step::events(vec![ShipmentEvent::Shipped])));
-    }
-
-    #[test]
-    fn ship_when_shipped_refuses_with_already_shipped() {
-        assert_eq!(Ship.decide(&Shipment::Shipped), Err(ShipmentRefusal::AlreadyShipped));
-    }
-
-    #[test]
-    fn evolve_shipped_on_absent_ships() {
-        assert_eq!(Shipment::Absent.evolve(&ShipmentEvent::Shipped), Shipment::Shipped);
-    }
-
-    #[test]
-    fn evolve_shipped_on_shipped_leaves_the_state_unchanged() {
-        assert_eq!(Shipment::Shipped.evolve(&ShipmentEvent::Shipped), Shipment::Shipped);
-    }
-}

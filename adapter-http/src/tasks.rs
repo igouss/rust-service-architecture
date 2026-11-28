@@ -1,4 +1,4 @@
-use app::{Application, Key, Loaded};
+use app::{Answer, Application, Key, Loaded};
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -17,7 +17,6 @@ pub struct NewTask {
 
 #[derive(Serialize)]
 pub struct TaskBody {
-    id: String,
     title: String,
     done: bool,
 }
@@ -38,35 +37,29 @@ pub async fn add<K: Store>(
     headers: HeaderMap,
     body: Result<Json<NewTask>, JsonRejection>,
 ) -> Result<(StatusCode, Json<Versioned>), ApiError> {
-    let key: String = crate::required_key(&headers)?;
+    let key: Key = crate::required_key(&headers)?;
     let Json(body): Json<NewTask> = body?;
-    let title: Title = Title::new(&body.title).ok_or(ApiError::Invalid(vec!["title"]))?;
-    let id: Id<Task> = Id::new(key.as_str());
-    let answer: app::Answer<TaskRefusal> = application.handle(&id, AddTask { title }, Some(&Key::new(key))).await?;
-    Ok((StatusCode::CREATED, Json(crate::accepted(answer)?)))
+    let title: Title = Title::new(&body.title).ok_or(ApiError::Invalid("title"))?;
+    let answer: Answer<TaskRefusal> = application.handle(&Id::new(key.as_str()), AddTask { title }, Some(&key)).await?;
+    Ok((StatusCode::CREATED, crate::accepted(answer)?))
 }
 
 pub async fn complete<K: Store>(State(application): State<Application<K>>, Path(id): Path<String>, headers: HeaderMap) -> Result<Json<Versioned>, ApiError> {
-    let key: Option<Key> = crate::key(&headers)?.map(Key::new);
-    let answer: app::Answer<TaskRefusal> = application.handle(&Id::new(id), CompleteTask, key.as_ref()).await?;
-    Ok(Json(crate::accepted(answer)?))
+    let answer: Answer<TaskRefusal> = application.handle(&Id::new(id), CompleteTask, crate::key(&headers).as_ref()).await?;
+    crate::accepted(answer)
 }
 
-pub async fn list<K: Store>(State(application): State<Application<K>>) -> Result<Json<Vec<TaskBody>>, ApiError> {
-    let mut tasks: Vec<TaskBody> = application.tasks().await?.into_iter().filter_map(listed).collect();
-    tasks.sort_by(|left: &TaskBody, right: &TaskBody| left.id.cmp(&right.id));
-    Ok(Json(tasks))
-}
-
-fn listed((id, loaded): (Id<Task>, Loaded<Task>)) -> Option<TaskBody> {
-    let body = |title: &Title, done: bool| TaskBody {
-        id: id.as_str().to_string(),
-        title: title.as_str().to_string(),
-        done,
-    };
+pub async fn read<K: Store>(State(application): State<Application<K>>, Path(id): Path<String>) -> Result<Json<TaskBody>, ApiError> {
+    let loaded: Loaded<Task> = application.task(&Id::new(id)).await?;
     match loaded.state() {
-        Task::Absent => None,
-        Task::Open { title } => Some(body(title, false)),
-        Task::Done { title } => Some(body(title, true)),
+        Task::Absent => Err(ApiError::NotFound),
+        Task::Open { title } => Ok(Json(TaskBody {
+            title: title.as_str().to_string(),
+            done: false,
+        })),
+        Task::Done { title } => Ok(Json(TaskBody {
+            title: title.as_str().to_string(),
+            done: true,
+        })),
     }
 }

@@ -10,10 +10,6 @@ context = "example"
 
 [dependencies]
 domain = { path = "../domain" }
-tokio = { workspace = true, optional = true, features = ["macros"] }
-
-[features]
-test-util = ["dep:tokio"]
 
 [lints]
 workspace = true
