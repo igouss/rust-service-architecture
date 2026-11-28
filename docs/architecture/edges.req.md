@@ -4,8 +4,9 @@ prefix: arch
 
 # Edges: ports, stores, effects and adapters
 
-Ports are traits in `ports`; adapters implement them; `app` holds the machinery
-that runs lifecycles. A driving adapter holds the application, never a port. The port says what must hold; how a store achieves it is the adapter's.
+Ports are traits in the shared `ports` and each feature's `ports`; adapters implement them; the
+shared `app` holds the machinery that runs lifecycles. A driving adapter holds a feature's use
+case, never a port. The port says what must hold; how a store achieves it is the adapter's.
 
 ## `arch-0yc` A command shall change one stream in one atomic write
 
@@ -18,7 +19,7 @@ and 2; it may hold derived data.
 
 ### Acceptance
 
-- `arch-0yc.1` Only the application reaches the store: driving adapters and `main()` hold the application, whose store is private (compile).
+- `arch-0yc.1` Only the application reaches the store: driving adapters and `main()` hold use cases over the application, whose store is private (compile).
 
 ## `arch-6phf` A version conflict shall be retried inside the machinery and never reach the domain
 verification: exempt
@@ -29,13 +30,14 @@ conflict the machinery loads and decides again, which is safe because `decide` i
 bound, then answers that the stream is contended. An adapter may serialise writers with a lock
 instead (SQLite's single writer, a row lock); the contract is the same.
 
-## `arch-3q8` Tier 0 records and all reads shall go through methods of the application named for the use case
+## `arch-3q8` Tier 0 records and all reads shall go through methods of the feature's use case
 verification: exempt
 verification-reason: review only; no gate is built
 
-`create_customer`, `rename_customer`, `customers_by_region`; no `Repository<T>`. A create under
+A feature's `app` crate holds its use-case type over the application (a crate adds methods only
+to its own types), with methods named for the use case: `create_customer`, `rename_customer`, `customers_by_region`; no `Repository<T>`. A create under
 a caller-chosen id is conditional on absence; a change carries the version the caller read and
-fails as a conflict otherwise (`If-Match`, 412). A query returns a view type from `ports`, read
+fails as a conflict otherwise (`If-Match`, 412). A query returns a view type from the feature's `ports`, read
 straight from the store in its own language (SQL, a key lookup), never through `decide`.
 
 ## `arch-w0v` Effects shall leave through the outbox and be performed by the relay
@@ -96,7 +98,7 @@ verification-reason: review only; no gate is built
 | a stored value that fails to load or encode | 500, logged as a defect |
 
 No `String` errors, no downcasting, no `anyhow` below `main`. The status
-mapping lives in one place in the driving adapter, matched without a wildcard.
+mapping lives in one place, `http-kit`, matched without a wildcard.
 
 ## `arch-68v` Driving adapters shall be thin
 verification: exempt

@@ -33,9 +33,10 @@ read and write stores and a workflow engine are each the operator's decision (`a
 
 ## `arch-4xd` Each crate shall declare one role and one bounded context
 
-`[package.metadata.hex-arch]` `role` and `context`, in `hex-lint`'s vocabulary (`domain`,
-`port-and-adapter`, `usecase`, `driving-adapter`, `driven-adapter`, `kernel`, `infra`,
-`composition-root`). `kernel` and `infra` are context `"shared"`.
+`[package.metadata.hex-arch]` `role` and `context`, in `hex-lint`'s vocabulary (`kernel`,
+`domain`, `port-and-adapter`, `usecase`, `driving-kit`, `driven-kit`, `driving-adapter`,
+`driven-adapter`, `infra`, `composition-root`). The machinery in `crates/` is context
+`"shared"`; a feature's crates and `server` take the service's bounded context.
 
 ### Acceptance
 
@@ -43,9 +44,13 @@ read and write stores and a workflow engine are each the operator's decision (`a
 
 ## `arch-jxh` Every dependency edge shall conform to the role matrix
 
-Inward only: `ports` → `domain`; `app` → `domain`, `ports`; adapters → `domain`, `ports` (driving
-also `app`, driven also `infra`); `main` → all. Adapters are leaves. `hex-lint --capabilities`
-is authoritative; dev-dependencies are exempt.
+Inward only, the same in every feature: `domain` → `kernel`; `ports` → `kernel`, `domain`;
+`app` → `kernel`, `domain`, `ports`; a driving kit → `kernel`, `domain`, `ports`, `app`; a driven
+kit → `kernel`, `domain`, `ports`, `infra`; an adapter → `kernel`, `domain`, `ports` and its
+side's kit (driving also `app`, driven also `infra`); `main` → all. A crate may also use another crate of its own role, so a feature's `app` uses the
+shared `app` and one feature's `domain` another's. Adapters are leaves: nothing but `main`
+depends on an adapter, and no `kernel`, `domain`, `ports` or `app` crate on a kit.
+`hex-lint --capabilities` is authoritative; dev-dependencies are exempt.
 
 ### Acceptance
 
@@ -59,14 +64,27 @@ Contexts meet through `kernel` types or wire events, never a call.
 
 - `arch-yr1.1` The `hex-lint` context axis rejects a cross-context edge (graph, `just check`).
 
-## `arch-izj` A workspace shall start with six crates and grow only on a trigger
-verification: exempt
-verification-reason: review only; no gate is built
+## `arch-izj` A workspace shall cut its core by feature and its edges by technology
 
-`domain`, `ports`, `app`, one store adapter, `adapter-http`, `server`, whose `main()` wires
-adapters into generics by hand: no DI container, no registry. Features are modules, never
-crates. `kernel` on a second context, `infra` when two adapters share glue, `wire` on a consumer
+A feature is added, changed and deleted on its own, so it is one directory; the edges of every
+feature share their technology's machinery, so that machinery is one crate per technology.
+
+`crates/` holds the shared machinery, one crate each: `kernel` (`Lifecycle`, `Step`, `Claim`,
+`Id`), `ports` (the store, gateway and consumer ports), `app` (the application: commit, retry,
+idempotency, relay), a kit per edge technology (`http-kit`: the router, the one error mapping,
+`Idempotency-Key`; a store kit: the connection, the transaction, the generic store) and
+`server`, whose `main()` wires every feature into generics by hand: no DI container, no
+registry.
+
+`features/<f>/` holds one crate per role the feature uses, in a directory named for the role or
+the technology, with the package named `<f>-<directory>`: `domain`, `ports`, `app`, `http`, a
+store. A lifecycle has no store crate; the store kit keeps it. Deleting `features/<f>/` and its
+lines in `main()` deletes the feature. `infra` when two driven kits share glue, `wire` on a consumer
 outside the process. No `utils` or `common`.
+
+### Acceptance
+
+- `arch-izj.1` A scan in `just check` fails on a member of `features/<f>/` whose package is not `<f>-<directory>`, on a `domain`, `ports` or `app` directory tagged with any role but `domain`, `port-and-adapter` or `usecase`, on any other directory there tagged with a role that is not an adapter, and on a member named `utils` or `common` (lint).
 
 ## `arch-u8nl` A feature shall be built from the named primitives only
 verification: exempt
@@ -80,8 +98,8 @@ closed set, review is recognising a form.
 
 ## `arch-zhm` The core shall do no I/O and run no async code
 
-`domain`: no `async`, clock, randomness, `std::{env,fs,net,process}`, `println!` or `tracing`;
-`serde` is its only dependency. Time, ids and random values arrive as command fields, read once
+`kernel` and every `domain` crate: no `async`, clock, randomness, `std::{env,fs,net,process}`,
+`println!` or `tracing`; `serde` is the only dependency outside the core. Time, ids and random values arrive as command fields, read once
 by the driving adapter, so a decision replays from its inputs.
 
 ### Acceptance

@@ -47,6 +47,7 @@ verification-reason: review only; no gate is built
 | a wildcard nested in a variant (`Err(_)`) | review |
 | a store driver as an external dependency of `app` | review; the role matrix sees internal edges only |
 | lifecycle names unique in a service | review |
+| an edge into a kit | none until `hex-lint` has the `driving-kit` and `driven-kit` roles (`hex-lint-kit-roles-22p`) |
 | the application exposing its store, or a read generic over lifecycles | review |
 ## `arch-dn0` The operator shall draft the skeleton and agents only the bodies
 verification: exempt

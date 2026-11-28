@@ -1,6 +1,8 @@
 # Add a feature
 
 Run `just check` after each step. Rule ids point into [`docs/architecture/`](../architecture/).
+A feature is a directory, `features/<f>/`, holding one crate per role it uses (`arch-izj`);
+each crate is named `<f>-<directory>` and tagged with its role.
 
 ## 1. Pick the tier
 
@@ -10,32 +12,37 @@ behaviour change.
 
 ## 2. Tier 0: a record
 
-1. In `domain`: the record type with refined fields, built by `TryFrom` from its input.
-2. In `ports`: methods named for the use case (`create_x`, `rename_x`, `xs_by_y`) and the view
-   types they return. A create is conditional on absence; a change carries the version read.
-3. In the store adapter: implement them natively, with any unique index the record needs.
-4. In `app`: a method of the application for each, calling the port.
-5. In `adapter-http`: parse, call the application, map the answer. Updates take `If-Match`.
+1. `features/<f>/domain`: the record type with refined fields, built by `TryFrom` from its input.
+2. `features/<f>/ports`: methods named for the use case (`create_x`, `rename_x`, `xs_by_y`) and
+   the view types they return. A create is conditional on absence; a change carries the version read.
+3. `features/<f>/<store>`: implement them natively over the store kit's transaction, with any
+   unique index the record needs.
+4. `features/<f>/app`: the feature's use-case type over the application, a method for each,
+   calling the port (`arch-3q8`).
+5. `features/<f>/http`: parse, call the use case, answer through `http-kit`'s error mapping
+   (`arch-1q6`). Updates take `If-Match`.
+6. `server`: wire the store crate, the use case and the routes in `main()`.
 
 No state `enum`, no events, no `handle`.
 
 ## 3. Tier 1: a lifecycle
 
-1. Operator first: the state, event and refusal enums, the command structs, the EARS clauses
-   in each command's doc comment, the transition table (`arch-dn0`, `arch-0d2`).
-2. Bodies: `impl Command`, `evolve`.
+1. Operator first, in `features/<f>/domain`: the state, event and refusal enums, the command
+   structs, the EARS clauses in each command's doc comment, the transition table (`arch-dn0`,
+   `arch-0d2`).
+2. Bodies: `impl Command`, `evolve`. No store crate: the store kit keeps the lifecycle.
 3. A unique value is a `Claim` in the step (`arch-dohm`), never a query first.
-4. The route builds the command (time and ids as fields), calls the application with the caller's
-   `Idempotency-Key` (`arch-59ap`), and maps the answer through the one error mapping (`arch-1q6`).
-5. Reads are methods of the application named for the use case (`arch-3q8`).
+4. `features/<f>/http`: the route builds the command (time and ids as fields), calls the use case
+   with the caller's `Idempotency-Key` (`arch-59ap`), and answers through `http-kit` (`arch-1q6`).
+5. Reads are methods of the feature's use case named for the use case (`arch-3q8`).
 
 ## 4. Tier 2: a process
 
 A lifecycle like any other. What changes another stream or calls another system is a request or
-an event in the step, handled by a consumer registered in `main()` (`arch-w0v`). A gateway's
-reply is a command back on the issuing stream; a request that will never be performed arrives
-as a command saying so (`arch-22kr`). Consumers
-are idempotent on the entry id (`arch-fif`).
+an event in the step, handled by a consumer in the feature's `app` and registered in `main()`
+(`arch-w0v`). A gateway's reply is a command back on the issuing stream; a request that will never
+be performed arrives as a command saying so (`arch-22kr`). Consumers are idempotent on the entry
+id (`arch-fif`). A feature that reads another's events depends on that feature's `domain`.
 
 ## Stop and ask
 
