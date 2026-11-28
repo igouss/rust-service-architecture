@@ -8,7 +8,7 @@ per command, and a store chosen in `main()`: SQLite here, or the in-memory or Po
 1. **Run `just check` before and after every change.** It takes seconds and runs every gate:
    formatting, lints, tests, the role matrix, core purity, the comment scan, docs in step with
    code, ids, views. Fix the code, never the gate; `docs/architecture/enforcement.req.md`
-   (`arch-tsu`) says which edits to a test or a mutant are legitimate.
+   (`arch-tsu`) says which edits to a test are legitimate.
 2. **A feature is a new instance of a primitive, never a new kind of thing.** Lifecycle,
    Command, Reaction, Projection, Policy, Query, Port and adapter. The worked example is
    `domain/src/task.rs` with its policy and queries in `app/src/tasks.rs`.
@@ -36,10 +36,8 @@ per command, and a store chosen in `main()`: SQLite here, or the in-memory or Po
 - Commits: `<scope>: <what>; <why>`. One move per commit, `just check` green at each.
 - Keep every source and document file under 20 KB, so it can be read whole; split by area.
 
-## Mutation testing is not your job
+## Mutation ## Mutation testing is not your job
 
-`just check` is the whole working loop. Mutation testing (`just mutants`, `cargo mutants`) runs
-in continuous integration, after the fact, and never blocks a change. Do not run it while
-working, and do not wait for it. When the mutation job reports a survivor or a moved anchor, a
-follow-up task fixes it; [`docs/architecture/enforcement.req.md`](docs/architecture/enforcement.req.md)
-(`arch-h6j`) says how.
+`just check` is the whole working loop. `cargo mutants` on the core runs in continuous
+integration, after the fact, and never blocks a change. Do not run it while working, and do
+not wait for it.

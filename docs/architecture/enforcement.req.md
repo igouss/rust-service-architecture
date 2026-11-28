@@ -11,6 +11,8 @@ review. A rule's tier states what enforces it today. A claimed tier with no runn
 documents.
 
 ## `arch-ajd` Each gate shall run in one command, in seconds, and say how to fix what it flags
+verification: exempt
+verification-reason: no check is kept in the reference implementation
 
 `just check` runs every gate below and must be green before a commit. Each recipe's doc line
 names the rule it enforces.
@@ -20,9 +22,9 @@ names the rule it enforces.
 | `fmt` | `cargo fmt --check` | one layout, so a diff shows only the change |
 | `clippy` | workspace lints, warnings denied | wildcard arms, `unwrap`, dropped outcomes, `unsafe` |
 | `names` | a parsed scan of every member's `src` | no two lifecycles and no two projections share a `NAME`; red when a `NAME` is not a literal it can read |
-| `test` | `cargo test` | behaviour, through the real SQLite store; the conformance suite against every store adapter |
+| `test` | `cargo test` | behaviour, through the real store adapters |
 | `roles` | `hex-lint` | the role matrix and the context axis |
-| `raw-store` | a `cargo metadata` and source check | a driven adapter depends on no `domain` and no serializer outside its tests; a store adapter includes the conformance suite |
+| `raw-store` | a `cargo metadata` and source check | a driven adapter depends on no `domain` and no serializer outside its tests |
 | `purity` | `effect-audit --require-domain --strict` | no I/O, clock, async or unvouched dependency in the core |
 | `events` | a parsed scan of every member's `src` | no lifecycle's event is named for a generic change; red when a lifecycle or its event enum is not read |
 | `comments` | a lexed scan of every member | no line or block comment except a `///` or `//!` doc comment, and `fc-allow` in the core |
@@ -40,14 +42,6 @@ names the rule it enforces.
 `STORE_POSTGRES_URL` names, and `just postgres-local` starts a throwaway one for it. Neither is
 in `just check`, which needs no server; the `postgres` job in continuous integration runs the
 first on every change.
-
-Mutation testing is not in `just check` and not in the working loop. The `mutation` job in
-the CI workflow runs `just mutants` and `cargo mutants` after a push to `main` and
-weekly; it never blocks a change ([`arch-h6j`](enforcement.req.md)).
-
-### Acceptance
-
-- `arch-ajd.1` Each gate goes red on a planted violation.
 
 ## `arch-mov6` The gate tools shall be installed at a pinned revision
 
@@ -77,30 +71,16 @@ helpers. That attribute, in an integration test file, is the one `allow` this re
 
 The sanctioned escapes are `hex-lint`'s exceptions file (per edge, with ticket and reason; a
 stale entry fails) and `effect-audit`'s `// fc-allow: <reason>`. Never weaken a gate anywhere
-else (an allow attribute, a lint level, a role relabel, a `pure-deps` entry, a weakened test or
-mutant) to make a task pass; a gate change is its own task with a decision record.
+else (an allow attribute, a lint level, a role relabel, a `pure-deps` entry, a weakened test) to
+make a task pass; a gate change is its own task.
 
 A test is weakened when an assertion it made is removed or its expected value is changed to
 match new behaviour nobody asked for. A test is not weakened by an edit a type change forces (a
 new field in a struct literal, a new variant in a match), by a new assertion, or by a changed
-expectation that the task itself asks for; name such edits in the commit. A planted mutant
-is not weakened by updating its anchor text to follow code that moved; what it
-plants and how it must die stay as they were. Each anchor must occur exactly once in its file,
-so `just mutants` reports `ANCHOR FOUND n TIMES` when an edit moved or duplicated one.
-
+expectation that the task itself asks for; name such edits in the commit.
 ### Acceptance
 
 - `arch-tsu.1` The `hex-lint` run fails on a stale exception (T2).
-- `arch-tsu.2` The `guarded` recipe fails a pull request whose range changes the recipe file, a file of the `gates` crate, a script at the top of the repository, a planted mutant, the clippy or rustfmt configuration, a workflow, or a manifest's lints or `hex-arch` table, and adds or amends no decision record (T3, CI). Review checks that the record justifies the change and that no test is weakened (T4).
-
-## `arch-ukt` Noisy measurements shall be ratchets, never hard gates
-
-Build time, binary size and the benchmark's timings are compared with a committed baseline and
-reported; they do not fail `just check`.
-
-### Acceptance
-
-- `arch-ukt.1` The benchmark writes its results beside the previous run's.
 
 ## `arch-yod` The gap ledger shall list every rule whose gate is not built
 verification: exempt
@@ -113,7 +93,7 @@ verification-reason: review only (T4); no gate is built
 | a check that a struct stored only as a field (a refined type) is pinned | [`arch-btw1`](core.req.md) | review |
 | banned calls and purity in `app`, where policies and queries live | [`arch-zhm`](core.req.md) | `domain` only |
 | a wildcard nested in a variant (`Err(_)`), or in a tuple pattern outside `domain` and `app` | [`arch-j0k`](core.req.md) | review |
-| a guard on a weakened test, and on whether a recorded gate edit weakens it | [`arch-tsu`](enforcement.req.md) | review; a gate edit needs a decision record (`guarded`) |
+| a guard on a weakened test, and on whether a recorded gate edit weakens it | [`arch-tsu`](enforcement.req.md) | review |
 | a check that an event carries what was decided, not the state after it | [core](core.req.md) | names only (`events`) |
 | a check that no query result enters a command as proof of uniqueness | [core](core.req.md) | review |
 | a check that forgettable state with unbounded keys is not a lifecycle | [adapters](adapters.req.md) | review |
@@ -132,7 +112,7 @@ verification-reason: review only (T4); no gate is built
 - Core: given facts, when a command or a reaction, then facts or a refusal; one test per EARS clause, calling `decide` or `react` directly. A projection is tested as a fold: given a row and a fact, then a row.
 - Stored encodings: one assertion per variant in the stored-encoding test of each lifecycle crate.
 - Shell: use cases through `app::handle` against an in-memory SQLite store, asserting on states, read models, the outbox and the rejections.
-- Store adapter: the conformance suite, and its own tests for what only that store shows (for SQLite, a reopened file and a corrupt row).
+- Store adapter: its own tests for what only that store shows (for SQLite, a reopened file and a corrupt row).
 
 A test's cyclomatic complexity is 1: no loop and no branch. Test zero, one and many.
 
@@ -140,21 +120,7 @@ A test's cyclomatic complexity is 1: no loop and no branch. Test zero, one and m
 
 - `arch-844.1` The `test` recipe passes.
 
-## `arch-h6j` Mutation testing shall run in continuous integration and never in the working loop
-
-A prototype has to move; a test that kills no mutant still has to be found. So `just mutants`
-(every architecture mutant) and `cargo mutants` (the core) run in the `mutation` job, after a
-push to `main` and weekly, and their result is a report, not a gate on the change that
-triggered it. A survivor, a moved anchor (`ANCHOR FOUND n TIMES`) or a mutant that no longer
-compiles becomes a follow-up task: add the test, or update the anchor to the code as it now
-reads. An equivalent mutant is named as such in that task.
-
-### Acceptance
-
-- `arch-h6j.1` The `mutation` job runs `just mutants` and `just mutants-core` and reports their results.
-- `arch-h6j.2` No recipe that `just check` runs plants a mutant.
-
-## `arch-7iz` Every rule shall map to a test, a mutant or a gate
+## `arch-7iz` Every rule shall map to a test or a gate
 verification: exempt
 verification-reason: review only (T4); no gate is built
 

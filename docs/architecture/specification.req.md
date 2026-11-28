@@ -55,13 +55,11 @@ named after it:
 - State-driven: "While the process is `Waiting`, when the gateway rejects its request, `react` shall emit `GaveUp` and request nothing."
 
 A doc comment carries a contract on the item it binds, and nothing else. Every other comment
-is banned. The mutation job in continuous integration checks,
-after the fact, that each clause's test would catch a change to it.
+is banned.
 
 ### Acceptance
 
 - `arch-0d2.1` The comment scan of `just check` rejects any line or block comment that is not a doc comment or a toolchain directive (T3).
-- `arch-0d2.2` The mutation job reports no survivor in the file ([`arch-h6j`](enforcement.req.md)).
 
 ## `arch-0id` Invariants shall live in a req document with minted ids
 

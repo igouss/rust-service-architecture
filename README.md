@@ -89,9 +89,10 @@ this repository, see [Start a service from it](#start-a-service-from-it).
 - **Time, ids and outside data enter as input**, never read inside the core, so any decision can be replayed in a test.
 - **Stored data keeps its encoding.** A test pins the JSON of every stored type.
 
-Each guarantee is held by a compile error, a test or a gate. Mutation testing runs in
-continuous integration, not while you work: `just check` is the whole working loop and takes
-seconds. The rules, with ids like `arch-s6q`, are in [`docs/architecture/`](docs/architecture/).
+Saved state and the single write call are compile errors; the repeatable creating request
+and the stored encodings have tests; time and ids entering as input is the purity gate.
+Recorded refusals and requests that end are rules this implementation follows with no kept test. `just check` is the whole working loop and
+takes seconds; `cargo mutants` on the core runs in continuous integration. The rules, with ids like `arch-s6q`, are in [`docs/architecture/`](docs/architecture/).
 They are a standalone specification: this service is built on them, and they do not refer to it.
 
 ## Start a service from it

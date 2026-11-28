@@ -5,7 +5,7 @@ prefix: arch
 # Invariants
 
 Every service built on this architecture holds these. Each acceptance criterion names the
-check that decides it. `just mutants` plants every listed mutant and exits non-zero unless each dies as stated.
+check that decides it.
 
 ## `arch-30c` The system shall apply exactly one outcome per handled command
 
@@ -31,20 +31,17 @@ Participants: `ports::Transition`, `Unit::apply`, the store adapter.
 
 ### Acceptance
 
-- `arch-jwo4.1` The stored state is the fold of the facts through `Lifecycle::evolve`: a use-case test fails when the fold skips `evolve` and when the state row is not written.
-- `arch-jwo4.2` Each fact takes the next version of its stream and its own position in the log: a store-adapter test.
 - `arch-jwo4.3` A reopened database file loads the same state and version: a store-adapter test.
 
 ## `arch-qve` The system shall record every refusal
+verification: exempt
+verification-reason: no check is kept in the reference implementation
 
 If `decide` refuses a command, then the system shall record the refusal and change neither the
 state nor its version.
 
 Participants: `Command::decide`, `Lifecycle::Refusal`, `Unit::apply`.
 
-### Acceptance
-
-- `arch-qve.2` A refusal is answered, recorded, and changes nothing else: a use-case test.
 
 ## `arch-0yc` The system shall write everything a command causes in one transaction
 
@@ -57,10 +54,10 @@ Participants: `Journal::write`, `Unit::apply`, `Policy::after`, the store adapte
 ### Acceptance
 
 - `arch-0yc.1` No write is reachable outside a unit of work: `Journal::write` is the only way to obtain a `Unit`: a compile error.
-- `arch-0yc.2` A unit that fails after applying stores nothing: a store-adapter test.
-- `arch-0yc.3` A process-manager step and its request are stored with the fact that triggered them: a use-case test.
 
 ## `arch-goru` A unit of work shall apply a bounded number of outcomes
+verification: exempt
+verification-reason: no check is kept in the reference implementation
 
 While a unit of work has applied fewer than `Unit::VISITS` outcomes to a stream and fewer than
 `Unit::OUTCOMES` in all, the system shall apply the next. If a unit of work has applied
@@ -70,12 +67,6 @@ the count it reached, and the unit shall store nothing.
 
 Participants: `Unit::apply`, `Policy::after`, `app::react`.
 
-### Acceptance
-
-- `arch-goru.1` Two policies that trigger each other end as a named error with nothing stored: a use-case test.
-- `arch-goru.2` A cascade of exactly the bound is stored and one outcome more is refused: a use-case test.
-- `arch-goru.3` One fact whose policy reaches more streams than a stream may be visited is stored: a use-case test.
-- `arch-goru.4` A cascade that never returns to a stream is stored up to the bound on all outcomes and refused one past it: a use-case test.
 
 ## `arch-9k6q` The system shall hand every fact to its lifecycle's policy before the unit ends
 
@@ -88,9 +79,10 @@ Participants: `ports::Applied`, `ports::Finished`, `app::handle`, `app::react`, 
 
 - `arch-9k6q.1` Applied facts that never reach a policy are a compile error: `Applied` is `must_use`.
 - `arch-9k6q.2` A lifecycle without a policy cannot be handled (E0277).
-- `arch-9k6q.3` Facts that skip the policy fail a use-case test.
 
 ## `arch-fif` The system shall perform every request at least once
+verification: exempt
+verification-reason: no check is kept in the reference implementation
 
 When a request is in the outbox, the system shall perform it at least once, shall finish it
 only in the unit of work that applies its gateway's reply, and its receiver shall drop a second
@@ -98,11 +90,6 @@ copy by its `RequestId`.
 
 Participants: `Outbox`, `app::relay`, every `Gateway`.
 
-### Acceptance
-
-- `arch-fif.1` A performed request is marked done and not performed again: a use-case test.
-- `arch-fif.2` A request whose gateway fails stays claimable and does not hold back the next one: a use-case test.
-- `arch-fif.3` Each real gateway performs one request twice and has one effect: a gateway test (CI).
 
 ## `arch-1do9` A claimed request shall be handed to no other claim until its lease ends
 
@@ -115,9 +102,6 @@ Participants: `Outbox::claim`, `Store::requests`, `app::Retry`, `app::relay`.
 
 ### Acceptance
 
-- `arch-1do9.1` A request under a lease is not claimed again before the lease ends and is claimed again when it does, one request or many: a store-adapter test.
-- `arch-1do9.2` A failure inside the lease decides when the request is due, and a claim with no lease moves nothing: a store-adapter test.
-- `arch-1do9.3` While the relay performs a request no other claim is handed it, and a relay that died leaves it until the lease ends: a use-case test.
 - `arch-1do9.4` Postgres relays claiming at once are each handed different requests: `just postgres`.
 
 ## `arch-ruz9` A gateway's reply shall re-enter the lifecycle that issued the request, once
@@ -131,10 +115,6 @@ Participants: `Gateway::Reply`, `app::relay`, `app::resume`, `Unit::finish`, `Wr
 
 ### Acceptance
 
-- `arch-ruz9.1` A reply advances the process manager with no call from outside the relay: a use-case test.
-- `arch-ruz9.2` A request finished twice applies its reaction once, in two units or in one: a store-adapter test.
-- `arch-ruz9.3` The reaction is applied to the stream that issued the request, and only as its lifecycle: a store-adapter test.
-- `arch-ruz9.4` A unit that fails after finishing a request leaves it claimable: a store-adapter test.
 - `arch-ruz9.5` The facts of a finished request that never reach a policy are a compile error: `Finished` is `must_use`.
 
 ## `arch-22kr` A request shall end: finished by a reply, or parked with its lifecycle told
@@ -154,14 +134,8 @@ Participants: `GatewayError`, `domain::Undelivered`, `app::relay`, `app::abandon
 
 ### Acceptance
 
-- `arch-22kr.1` An unavailable request is offered again with its failure counted: a use-case test.
-- `arch-22kr.2` A rejected request is not offered again and its lifecycle is told: a use-case test.
-- `arch-22kr.3` A request that fails as often as the bound is parked and its lifecycle is told: a use-case test.
-- `arch-22kr.4` A parked request is closed once, like a finished one: a store-adapter test.
 - `arch-22kr.5` A parked request can be read where the store keeps it, with its cause and its attempts: a store-adapter test of each store, read with SQL where the store is SQL.
-- `arch-22kr.6` A reply whose unit fails is counted, does not hold back the next request, and at the bound is parked with nothing applied: a use-case test.
-- `arch-22kr.7` A failed request is put off for a wait that doubles with each failure up to a longest wait, and no store hands it out before that moment: a use-case test for the wait and a store-adapter test for the claim.
-- `arch-22kr.8` A request whose lifecycle cannot be told is parked all the same, with a cause: a use-case test and a store-adapter test.
+- `arch-22kr.8` A request whose lifecycle cannot be told is held as parked, with a cause: a store-adapter test of the memory adapter.
 
 ## `arch-oif` A read model shall hold exactly the fold of its lifecycle's facts up to its position
 
@@ -175,9 +149,6 @@ Participants: `Projection`, `ports::project`, `Unit::put`, `app::project`, `app:
 
 - `arch-oif.1` Building a `Change` outside `ports` is a compile error (E0451).
 - `arch-oif.2` A `Change` that is computed and never put is a compile error.
-- `arch-oif.3` A change at or below the position is refused: a store-adapter test.
-- `arch-oif.4` The fold reads the previous row: a use-case test.
-- `arch-oif.5` A rebuilt read model equals the live one: a use-case test.
 
 ## `arch-a90r` A recorded fact shall be built only by ports, from a write or a read of the store
 

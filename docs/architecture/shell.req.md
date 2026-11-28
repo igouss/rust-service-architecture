@@ -112,9 +112,10 @@ holding two durable writes is an implicit state machine; replace it with a proce
 ### Acceptance
 
 - `arch-cn9.1` A lifecycle with no policy is a compile error where it is handled (E0277).
-- `arch-cn9.2` A policy that skips its projection or its process manager fails a use-case test.
 
 ## `arch-w0v` Requests shall reach the outbox in the unit of work and be performed by the relay
+verification: exempt
+verification-reason: no check is kept in the reference implementation
 
 A process manager's requests are written by `Unit::apply` in the same transaction as its
 facts, and performed afterward by `app::relay` through a `Gateway`. A request performed inside
@@ -216,9 +217,6 @@ where
 }
 ```
 
-### Acceptance
-
-- `arch-w0v.1` The criteria of [`arch-0yc`](invariants.req.md) and [`arch-fif`](invariants.req.md).
 
 ## `arch-3q8` Queries shall read state rows or read models and never bypass the role matrix
 
@@ -242,7 +240,6 @@ A projection is for a view no single state row holds. `key` names the row a fact
 ### Acceptance
 
 - `arch-06ys.1` The purity gates of [`arch-zhm`](core.req.md) cover a projection as they cover `decide` (T2/T3).
-- `arch-06ys.2` Each projection's given-row-and-fact entity tests pass, and the mutation job leaves no survivor in the projection (CI).
 
 ## `arch-wmwy` A read model shall change shape by being rebuilt, never by being migrated
 

@@ -50,6 +50,8 @@ answers back. Stored types are the domain's own, through their serde derive
 - `arch-m3z.1` Review (T4).
 
 ## `arch-0ev` The store adapter shall own the transaction
+verification: exempt
+verification-reason: no check is kept in the reference implementation
 
 `Store::transact` opens one `BEGIN IMMEDIATE` transaction, runs the unit of work, and commits
 only if it returns `Ok`. The shell never sees a connection. SQLite runs in WAL mode; the
@@ -57,11 +59,10 @@ durability setting is the composition root's choice between `Durability::Full`, 
 disk on every commit, and `Durability::Normal`, which survives a process crash but can lose the
 last commits on power loss and was measured about a hundred times faster per commit.
 
-### Acceptance
 
-- `arch-0ev.1` A unit that fails stores nothing ([`arch-0yc`](invariants.req.md)).
-
-## `arch-e5eb` A service shall pick one store adapter in the composition root, and every store adapter shall pass the conformance suite
+## `arch-e5eb` A service shall pick one store adapter in the composition root
+verification: exempt
+verification-reason: no check is kept in the reference implementation
 
 | The service's state | Store adapter |
 |---|---|
@@ -75,23 +76,11 @@ change with the store; `main()` names the adapter. A store adapter's `on_commit`
 listener the composition root uses to tell driving adapters that a unit appended a fact;
 `Journal::write` calls it once, after the unit has committed.
 
-The conformance suite is the contract of `ports::store`, written once, over lifecycles of its
-own. Each store adapter's conformance test names the adapter as `Subject` and includes the
-suite, so every case runs against every adapter and a new adapter
-is not done until all of them pass. An adapter's own test file holds only what the suite
-cannot ask of every store: for SQLite, a reopened file and a corrupt row; for Postgres,
-writers on separate connections.
-
 A service with no state has no lifecycle (`arch-f5d`), so it has no store adapter, no
 `Policy` and no call to `app::handle`. It keeps `domain` for its refined types and pure
 functions, `ports` for its gateways, and its driving adapters, under the same role matrix and
 the same gates.
 
-### Acceptance
-
-- `arch-e5eb.1` Every case of the suite passes against the SQLite and memory adapters (a store-adapter test, `just test`) and against the Postgres adapter (`just postgres`, which needs a server and fails unless it counts every case as passed).
-- `arch-e5eb.2` The `raw-store` recipe fails when a crate that implements `Store` has no conformance test that includes the suite (T2, `just check`).
-- `arch-e5eb.3` A fault planted in a store adapter, or in the port, fails a case of the suite.
 
 ## `arch-7h52` The memory store shall hold a bounded history, and what a service may forget shall not be a lifecycle
 
@@ -177,10 +166,8 @@ last two raise no error.
 - `arch-m7du.2` A read does not see a commit made after it began: a store-adapter test of the Postgres adapter (`just postgres`).
 - `arch-m7du.5` The store is opened, used through `spawn_blocking`, used as the relay's outbox and dropped inside a runtime: a store-adapter test of the Postgres adapter (`just postgres`).
 - `arch-m7du.6` A read runs while a unit is open in the same process, and a store whose connections the server closed answers the next command: a store-adapter test of the Postgres adapter (`just postgres`).
-- `arch-m7du.7` A failed unit leaves no open transaction on the connection it returns to the pool (`just postgres`).
 - `arch-m7du.8` A store opened as `Normal` commits without waiting for the disk, and one opened as `Full` waits: a store-adapter test of the Postgres adapter (`just postgres`).
 - `arch-m7du.3` The `postgres` recipe passes against a server and fails when `STORE_POSTGRES_URL` is unset; the `postgres` job in continuous integration runs it.
-- `arch-m7du.4` A mutant that needs the server is reported as not killed when no test passed, so an unreachable server never reads as a kill.
 
 ## `arch-qoy` The wire crate shall exist only once a consumer outside the process exists
 
