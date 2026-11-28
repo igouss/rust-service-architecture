@@ -10,6 +10,9 @@ Two references in the rules point outside this repository: "the guides" are the 
 in [`docs/architecture/`](docs/architecture/), and `br` is the operator's issue
 tracker, which a project may not use.
 
+Rules a gate can decide without judgement are in `docs/architecture/`, at the rung that enforces
+them; this file keeps the rules that need judgement.
+
 # Rule ids
 
 Cite a rule's id when it drives a decision or you deviate from it. Rules live where they bind: process and forces here, layouts and test forms in the guides, checks in the gates. A judgment rule carries its force, so you can tell when it doesn't apply; a convention doesn't, so you don't re-litigate it. Deviating from a rule means naming its force and why it's absent here — never silent.
@@ -28,8 +31,7 @@ Architecture is the sequence of moves that produced it. A move resolves the forc
 
 - cm-dr0 **Diagnose before you design.** Before any structural change, and at the top of every structural epic, one paragraph: the weakest part, the unresolved force, the smallest move. "Apply pattern X" is not a diagnosis. "Nothing is weak; no structural change" is a valid one.
 - cm-xrl **Boundaries are earned.** Every crate, port, or module boundary names its force: a second adapter actually built, isolation from a heavy dependency, blast radius, a test seam actually used. "The template has it" is not a force; a port with one adapter, never swapped or faked, is inlined. Each costs compile graph, inlining, and attention; an unearned one teaches everyone to ignore the earned ones. One cut per force. A layout identical at 2k and 70k LOC is a template, not a response; this rule beats any layout a guide prescribes up front.
-- cm-uom **One move per commit; whole after each.** Every commit is green on every gate, so any commit can be bisected to, reverted, or reviewed as one move. A refactor the change needs is its own commit, first. "Fix the lints at the end" needs my approval.
-- cm-hkg **Dependencies point inward; Entity and Control are framework-free,** so the domain compiles and tests with no I/O in its transitive tree. Enforced by hex-lint. The guides give the layout; cut it per cm-xrl.
+- cm-uom **One move per commit; whole after each.** Any commit can be bisected to, reverted, or reviewed as one move; green at every commit is `arch-ajd`. A refactor the change needs is its own commit, first. "Fix the lints at the end" needs my approval.
 
 # Distrust convenient signals
 
@@ -51,7 +53,7 @@ The most expensive mistakes come from a false green, gates smiling the whole way
 - cm-8gv Every rule is born at the strongest rung it admits: compile > deny > ci > ratchet > review. Each rung down is a rung the agent can talk its way past.
 - cm-clt A gate checks the consequence, not the declaration: a `domain`-tagged crate that transitively pulls tokio fails regardless of tag. A label stays green after the property is lost.
 - cm-qik A paragraph-long comment justifying a workaround means the code is wrong; the comment is doing the type system's job by hand. Make the problem unrepresentable.
-- cm-prk **No implicit state machines.** State that must survive a crash or cancellation, or that anything outside its function can observe, is a lifecycle, however few states it has. Model it as a sum type of states, each variant carrying only the data valid in it; a pure `decide(&State, Input)` returning facts (events) and requests (commands) as data, in a container the target guide picks; and a trivial `evolve(State, &Event) -> State` that folds facts. Implicit means inferred from several fields or from a position in the code. A request-local retry counter is not a lifecycle. Rust forms: `docs/architecture/core.req.md`. Match exhaustively: no wildcard or `default` arm on a state type. Enforce it with `clippy::wildcard_enum_match_arm` in Rust and typescript-eslint `switch-exhaustiveness-check` with `allowDefaultCaseForExhaustiveSwitch: false` in TypeScript.
+- cm-prk **No implicit state machines.** State that must survive a crash or cancellation, or that anything outside its function can observe, is a lifecycle, however few states it has. Model it as a sum type of states, each variant carrying only the data valid in it; a pure `decide(&State, Input)` returning facts (events) and requests (commands) as data, in a container the target guide picks; and a trivial `evolve(State, &Event) -> State` that folds facts. Implicit means inferred from several fields or from a position in the code. A request-local retry counter is not a lifecycle. Rust forms: `docs/architecture/core.req.md`. Match exhaustively (`arch-j0k`).
 
 # Tests
 
@@ -60,14 +62,12 @@ Form follows the layer; the per-layer forms (acceptance, entity, control, bounda
 - cm-1qk Mutation testing runs in continuous integration, never in the working loop: it must not slow a change down or interrupt an agent. Do not run the mutation tool before closing work unless asked. When the CI job reports a survivor, a follow-up adds the test. A test that kills no mutant is evidence of nothing; CI is where that is found out.
 - cm-k9e For a contract or spec with several clauses, write one test per clause. A clause that kills nothing constrains nothing, however green it verifies.
 - cm-dqy **Prune what a proof covers.** Once a property is proved and the proof runs in CI, delete the example tests that only re-check it; keep the tests that guard the trusted boundary (cm-t37). Before deleting, run the mutation tool: the proof must kill every mutant those tests killed. Pruning is its own commit (cm-uom), never part of getting a change green (cm-shm). Force: a re-check of a proved property costs CI time and maintenance and adds no evidence.
-- cm-o9o Cyclomatic complexity of a test is 1: a looping test has its own bugs and hides which case failed.
 - cm-srn Test zero, one, and many — two counts as many — for each input or output that is a collection or a count. Bugs live at the boundaries.
 - cm-vaw **Ask for the converse.** "Only X gets Y" is satisfied by a system that gives Y to nobody. When turning intent into a spec, contract or test, ask whether X always gets Y and record the answer; never settle the direction silently. Force: a direction the agent picked is drift every later check confirms.
 
 # Documentation
 
 - cm-eds Docs state current invariants, the force behind each, and a pointer to the gate that enforces it. A restated check is a second source of truth that drifts. History lives in git.
-- cm-k7c **No code comments.** Names and types carry the what; a why the code can't show goes in the project's docs. Two things survive: toolchain directives (shebang, `@ts-expect-error`, and their kin), and a contract in a doc comment on the item it binds (EARS clauses, `Covers:` on a test). Enforce it with a gate (cm-8gv).
 
 # Instruments
 
@@ -125,7 +125,7 @@ Always:
 
 # Commits
 
-- cm-qqz Scoped Commits (https://scopedcommits.com/): `<scope>: <description>`, no `feat:`/`fix:` type. A structural move's description names the force: `sync: isolate http edge behind a port; reqwest was in the desktop build`.
+- cm-qqz A structural move's commit description names the force: `sync: isolate http edge behind a port; reqwest was in the desktop build`. The message format is `arch-049`.
 
 # Shell
 

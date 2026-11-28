@@ -39,7 +39,6 @@ are idempotent on the entry id (`arch-fif`).
 
 ## Stop and ask
 
-Stop with the rule id instead of working around it when the change needs a new crate, a
-dependency in `domain` or `ports`, a change to an existing port signature or stored variant, an
-`allow`, a lint change, or anything `arch-0bz` lists. A new variant, command, record
-or lifecycle for the feature you were asked for is the expected path.
+Stop with the rule id instead of working around it: the operator's decisions are `arch-0bz`,
+stored encodings `arch-btw1`, escapes `arch-tsu`, and ports, domain types and dependencies the
+"Early feedback" section of [`CLAUDE.md`](../../CLAUDE.md), with what it exempts.
