@@ -32,7 +32,7 @@ names the rule it enforces.
 | `stored` | a parsed scan of each crate that declares a lifecycle | every state, event, refusal, request and row, and every enum they hold, has each variant sampled in the crate's stored-encoding test |
 | `refined` | a token scan of every member's `src` | the `TryFrom` of a type marked `#[serde(try_from)]` does not call the type's `new`; red when a mark or a loader is not read |
 | `pins` | a scan of every CI workflow | every `cargo install --git` names `--rev` and a 40-hex commit; red when a `cargo install` is not one to a line |
-| `docs` | `gates docs` | every Rust block in these documents is code in the workspace |
+| `docs` | `gates docs` | every Rust block in these documents is code in the workspace, and no document names a member path, a test or anything a feature module declares |
 | `ids` | `req check` | the requirement ids and their projection are current |
 | `views-current` | `gates views --check` | the committed crate graph and state machines are the code's; red when a lifecycle or an `evolve` arm cannot be drawn |
 

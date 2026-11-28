@@ -1,18 +1,16 @@
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use regex::Regex;
+use syn::visit::{self, Visit};
+use syn::{Item, ItemFn};
 
+use crate::tokens::Source;
 use crate::workspace::Workspace;
 use crate::{Unread, Verdict};
 
 fn pattern(text: &str) -> Result<Regex, Unread> {
     Regex::new(text).map_err(|error| Unread(format!("the pattern {text} does not compile: {error}")))
-}
-
-fn distinct(found: impl Iterator<Item = String>) -> Vec<String> {
-    let mut seen: BTreeSet<String> = BTreeSet::new();
-    found.filter(|one| seen.insert(one.clone())).collect()
 }
 
 /// The text with every line trimmed and the blank ones dropped.
@@ -35,97 +33,172 @@ pub fn rust_blocks(text: &str) -> Result<Vec<String>, Unread> {
         .collect())
 }
 
-/// The names in backticks that read as a test: five words or more joined by underscores.
-pub fn cited_tests(text: &str) -> Result<Vec<String>, Unread> {
-    Ok(distinct(
-        pattern(r"`([a-z][a-z0-9]*(?:_[a-z0-9]+){4,})`")?
-            .captures_iter(text)
-            .filter_map(|found| found.get(1))
-            .map(|name| name.as_str().to_string()),
-    ))
-}
-
-pub struct Held {
-    pub sources: Vec<String>,
-    pub rust: String,
-}
-
-/// What is wrong with one document: a block the sources do not hold, or a test that does not exist.
-pub fn problems(name: &str, text: &str, held: &Held) -> Result<(Vec<String>, Vec<String>), Unread> {
+/// A Rust block of one document that no source of the workspace holds.
+pub fn missing(name: &str, text: &str, sources: &[String]) -> Result<Vec<String>, Unread> {
     let mut missing: Vec<String> = Vec::new();
     for (index, block) in rust_blocks(text)?.iter().enumerate() {
         let wanted: String = open_ended(&normalized(block));
-        if !held.sources.iter().any(|source| source.contains(&wanted)) {
+        if !sources.iter().any(|source| source.contains(&wanted)) {
             missing.push(format!("{name} rust block {}: {}", index + 1, block.lines().next().unwrap_or("")));
         }
     }
-    let mut unknown: Vec<String> = Vec::new();
-    for test in cited_tests(text)? {
-        if !held.rust.contains(&format!("fn {test}(")) {
-            unknown.push(format!("{name} names a test that does not exist: {test}"));
-        }
-    }
-    Ok((missing, unknown))
+    Ok(missing)
 }
 
-fn held(workspace: &Workspace) -> Result<Held, Unread> {
-    let mut sources: Vec<String> = Vec::new();
-    let mut rust: Vec<String> = Vec::new();
+/// What a document may not name: a path into a member, and a name the example declares.
+pub struct Example {
+    pub members: Vec<String>,
+    pub names: BTreeSet<String>,
+}
+
+impl Example {
+    fn pattern(&self) -> Result<Option<Regex>, Unread> {
+        let members: Vec<String> = self.members.iter().map(|member| format!(r"\b{}/", regex::escape(member))).collect();
+        let names: Vec<String> = self.names.iter().map(|name| format!(r"\b{}\b", regex::escape(name))).collect();
+        let every: Vec<String> = members.into_iter().chain(names).collect();
+        if every.is_empty() {
+            return Ok(None);
+        }
+        pattern(&every.join("|")).map(Some)
+    }
+
+    /// Each line of the document that names the example, with what it names.
+    pub fn mentions(&self, name: &str, text: &str) -> Result<Vec<String>, Unread> {
+        let Some(found): Option<Regex> = self.pattern()? else {
+            return Ok(Vec::new());
+        };
+        Ok(text
+            .lines()
+            .enumerate()
+            .flat_map(|(index, line)| {
+                found
+                    .find_iter(line)
+                    .map(move |hit| format!("{name}:{}: names the example: {}", index + 1, hit.as_str()))
+            })
+            .collect())
+    }
+}
+
+struct Tests(Vec<String>);
+
+impl<'ast> Visit<'ast> for Tests {
+    fn visit_item_fn(&mut self, node: &'ast ItemFn) {
+        if node
+            .attrs
+            .iter()
+            .any(|attribute| attribute.path().segments.last().is_some_and(|last| last.ident == "test"))
+        {
+            self.0.push(node.sig.ident.to_string());
+        }
+        visit::visit_item_fn(self, node);
+    }
+}
+
+fn declared(item: &Item) -> Option<String> {
+    match item {
+        Item::Const(inner) => Some(inner.ident.to_string()),
+        Item::Enum(inner) => Some(inner.ident.to_string()),
+        Item::Fn(inner) => Some(inner.sig.ident.to_string()),
+        Item::Static(inner) => Some(inner.ident.to_string()),
+        Item::Struct(inner) => Some(inner.ident.to_string()),
+        Item::Trait(inner) => Some(inner.ident.to_string()),
+        Item::Type(inner) => Some(inner.ident.to_string()),
+        Item::Union(inner) => Some(inner.ident.to_string()),
+        Item::ExternCrate(_) | Item::ForeignMod(_) | Item::Impl(_) | Item::Macro(_) | Item::Mod(_) | Item::TraitAlias(_) | Item::Use(_) | Item::Verbatim(_) => {
+            None
+        }
+        _ => None,
+    }
+}
+
+fn parsed(workspace: &Workspace, path: &Path) -> Result<syn::File, Unread> {
+    Source::read(path, workspace.relative(path))?.parsed()
+}
+
+/// The example is every feature module of the core and the shell, the modules their roots name beside the fixed machinery, and every test.
+fn example(workspace: &Workspace) -> Result<Example, Unread> {
+    let mut names: BTreeSet<String> = BTreeSet::new();
+    let mut tests: Tests = Tests(Vec::new());
     for package in &workspace.packages {
         for under in ["src", "tests"] {
             for path in workspace.rust_files(package, &[under])? {
-                let text: String = std::fs::read_to_string(&path).map_err(|error| Unread(format!("{}: {error}", workspace.relative(&path))))?;
-                if under == "src" {
-                    sources.push(normalized(&text));
+                let file: syn::File = parsed(workspace, &path)?;
+                tests.visit_file(&file);
+                let feature: bool = under == "src" && package.has_role(&["domain", "usecase"]) && path.file_name().is_some_and(|name| name != "lib.rs");
+                if feature {
+                    names.extend(file.items.iter().filter_map(declared).filter(|name| name != "_"));
                 }
-                rust.push(text);
             }
         }
     }
-    Ok(Held {
-        sources,
-        rust: rust.join("\n"),
+    names.extend(tests.0);
+    Ok(Example {
+        members: workspace.packages.iter().map(|package| package.name.clone()).collect(),
+        names,
     })
+}
+
+fn documents(folder: &Path, found: &mut Vec<PathBuf>) -> Result<(), Unread> {
+    let entries: std::fs::ReadDir = std::fs::read_dir(folder).map_err(|error| Unread(format!("{}: {error}", folder.display())))?;
+    for entry in entries.filter_map(Result::ok) {
+        let path: PathBuf = entry.path();
+        if path.is_dir() {
+            documents(&path, found)?;
+        } else if path.extension().is_some_and(|extension| extension == "md") {
+            found.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn sources(workspace: &Workspace) -> Result<Vec<String>, Unread> {
+    let mut sources: Vec<String> = Vec::new();
+    for package in &workspace.packages {
+        for path in workspace.rust_files(package, &["src"])? {
+            let text: String = std::fs::read_to_string(&path).map_err(|error| Unread(format!("{}: {error}", workspace.relative(&path))))?;
+            sources.push(normalized(&text));
+        }
+    }
+    Ok(sources)
 }
 
 pub fn docs(_asked: &[String]) -> Result<Verdict, Unread> {
     let workspace: Workspace = Workspace::read()?;
-    let folder: PathBuf = workspace.root.join("docs").join("architecture");
-    let mut paths: Vec<PathBuf> = std::fs::read_dir(&folder)
-        .map_err(|error| Unread(format!("{}: {error}", workspace.relative(&folder))))?
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .collect();
-    paths.retain(|path| path.file_name().is_some_and(|name| name.to_string_lossy().ends_with(".req.md")));
+    let mut paths: Vec<PathBuf> = Vec::new();
+    documents(&workspace.root.join("docs"), &mut paths)?;
     paths.sort();
-    let held: Held = held(&workspace)?;
-    let (mut missing, mut unknown, mut total): (Vec<String>, Vec<String>, usize) = (Vec::new(), Vec::new(), 0);
+    let sources: Vec<String> = sources(&workspace)?;
+    let example: Example = example(&workspace)?;
+    let (mut missing, mut named, mut total): (Vec<String>, Vec<String>, usize) = (Vec::new(), Vec::new(), 0);
     for path in &paths {
-        let name: String = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-        let text: String = std::fs::read_to_string(path).map_err(|error| Unread(format!("{}: {error}", workspace.relative(path))))?;
-        let (mut gone, mut wrong): (Vec<String>, Vec<String>) = problems(&name, &text, &held)?;
-        total += rust_blocks(&text)?.len();
-        missing.append(&mut gone);
-        unknown.append(&mut wrong);
+        let name: String = workspace.relative(path);
+        let text: String = std::fs::read_to_string(path).map_err(|error| Unread(format!("{name}: {error}")))?;
+        if name.starts_with("docs/architecture/") {
+            total += rust_blocks(&text)?.len();
+            missing.append(&mut self::missing(&name, &text, &sources)?);
+        }
+        named.append(&mut example.mentions(&name, &text)?);
     }
-    let green: bool = total != 0 && missing.is_empty() && unknown.is_empty();
-    let mut lines: Vec<String> = missing.iter().chain(unknown.iter()).cloned().collect();
+    let green: bool = total != 0 && missing.is_empty() && named.is_empty();
+    let mut lines: Vec<String> = missing.iter().chain(named.iter()).cloned().collect();
     lines.push(format!(
-        "{total} rust blocks, {} not found in the workspace; {} cited names unknown",
+        "{total} rust blocks, {} not found in the workspace; {} mentions of the example",
         missing.len(),
-        unknown.len()
+        named.len()
     ));
     if !missing.is_empty() {
         lines.push(String::from(
             "arch-ajd: a Rust block in docs/architecture must be code in the workspace, verbatim.",
         ));
-        lines.push(String::from(
-            "Fix: copy the changed code into the block, or replace the block with a pointer to the file.",
-        ));
+        lines.push(String::from("Fix: copy the changed machinery into the block, or drop the block."));
     }
-    if !unknown.is_empty() {
-        lines.push(String::from("arch-7iz: a criterion must name a test that exists."));
-        lines.push(String::from("Fix: rename the citation to the test as it is now called."));
+    if !named.is_empty() {
+        lines.push(String::from(
+            "docs/ is a standalone specification: it names no member path, no test and nothing the example declares.",
+        ));
+        lines.push(String::from(
+            "Fix: name the kind of thing (a lifecycle, a use-case test, the store adapter) instead.",
+        ));
     }
     if green {
         lines.iter().for_each(|line| println!("{line}"));

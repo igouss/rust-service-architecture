@@ -50,10 +50,10 @@ The app crate's root is the fixed machinery (`app::handle`, `app::react`, `app::
    `app::project(unit, fact)` from the policy. `apply` sees only the row and the fact, so a
    fact must carry whatever its views need to fold it; decide that before the fact's encoding is
    first stored.
-3. To start or advance a process manager, call `app::react(unit, &id, <Progress>)` from the
+3. To start or advance a process manager, call `app::react(unit, &id, <Reaction>)` from the
    policy arm of the fact that causes it. What its gateway answers to a request is a `Reply`
-   type in the lifecycle's module with `impl From<<Reply>> for <Progress>`; a request that will
-   never be performed arrives as `impl From<Undelivered<<Request>>> for <Progress>`. The relay
+   type in the lifecycle's module with `impl From<<Reply>> for <Reaction>`; a request that will
+   never be performed arrives as `impl From<Undelivered<<Request>>> for <Reaction>`. The relay
    applies both.
 4. A query is a function over `journal.read(|view| …)`, reading state rows or a view's rows.
 5. Add use-case tests through `app::handle` against an in-memory store: the answer, the stored

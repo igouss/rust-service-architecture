@@ -83,7 +83,7 @@ refined:
 pins:
     @cargo run -q -p gates -- pins
 
-[doc("Every Rust block in docs/architecture is code that compiles in this workspace.")]
+[doc("Every Rust block in docs/architecture is code in this workspace; docs/ names no member path, no test and nothing a feature module declares.")]
 docs:
     cargo run -q -p gates -- docs
 
