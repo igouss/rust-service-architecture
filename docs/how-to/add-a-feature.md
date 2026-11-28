@@ -41,4 +41,4 @@ are idempotent on the entry id (`arch-fif`).
 
 Stop with the rule id instead of working around it: the operator's decisions are `arch-0bz`,
 stored encodings `arch-btw1`, escapes `arch-tsu`, and ports, domain types and dependencies the
-"Early feedback" section of [`CLAUDE.md`](../../CLAUDE.md), with what it exempts.
+"Early feedback" rules in [`AGENTS.md`](../../AGENTS.md#early-feedback), with what they exempt.
