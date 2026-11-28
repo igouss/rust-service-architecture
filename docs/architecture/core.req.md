@@ -98,7 +98,7 @@ pub trait Projection {
 
 ### Acceptance
 
-- `arch-5mh.1` A command that returns anything but its lifecycle's facts is a compile error (E0308; mutant C9).
+- `arch-5mh.1` A command that returns anything but its lifecycle's facts is a compile error (E0308).
 
 ## `arch-1bmf` No two lifecycles and no two projections shall share a name
 
@@ -112,7 +112,7 @@ A `NAME` is written as one string literal in the `impl`, so the check can read i
 
 ### Acceptance
 
-- `arch-1bmf.1` The `names` recipe fails when two lifecycles or two projections in the workspace's `src` have the same `NAME`, and when it cannot read one; it runs before the tests (T3, `just check`; mutants G28 to G30). The compile rung was not reached; decision record 0013 says what was tried.
+- `arch-1bmf.1` The `names` recipe fails when two lifecycles or two projections in the workspace's `src` have the same `NAME`, and when it cannot read one; it runs before the tests (T3, `just check`). The compile rung was not reached.
 
 ## `arch-783` Every refusal shall be a recorded domain value
 
@@ -136,8 +136,8 @@ fact. An event that does not apply returns the state unchanged.
 
 ## `arch-nf8v` An event shall name one fact in the domain's words and carry what that fact decided
 
-`Completed`, `Captured { amount }`, `Renamed { title }`: past tense, one thing that happened.
-Not `TaskUpdated { task }`: an event that carries the whole state says only that something
+`Closed`, `Charged { amount }`, `Renamed { name }`: past tense, one thing that happened.
+Not `AccountUpdated { account }`: an event that carries the whole state says only that something
 changed, so every reader has to compare two states to learn what, a projection cannot tell
 which of its rows the fact concerns, and the history that facts are kept for
 ([`arch-jwo4`](invariants.req.md)) holds no more than a log of snapshots would. When several
@@ -145,7 +145,7 @@ things can happen to a lifecycle, they are several events.
 
 ### Acceptance
 
-- `arch-nf8v.1` The `events` recipe fails when a lifecycle's event is named `Updated`, `Changed`, `Modified`, `Edited`, `Saved`, `Set`, `Replaced` or `Patched`, alone or after the lifecycle's name (T3, `just check`; mutants G12 and G13).
+- `arch-nf8v.1` The `events` recipe fails when a lifecycle's event is named `Updated`, `Changed`, `Modified`, `Edited`, `Saved`, `Set`, `Replaced` or `Patched`, alone or after the lifecycle's name (T3, `just check`).
 - `arch-nf8v.2` Review checks that an event carries what the fact decided and not the state after it (T4, gap ledger).
 
 ## `arch-dohm` A value that must be unique shall be the stream of a lifecycle that holds it
@@ -164,14 +164,11 @@ is advanced by that lifecycle's policy, in the same unit ([`arch-cn9`](shell.req
 unique index and no lookup table is involved, and the refusal is a recorded domain value
 ([`arch-783`](core.req.md)) with a name.
 
-`Task` is the smallest case: its stream id is the task's identity, and `AddTask` refuses with
-`AlreadyExists`.
-
 ### Acceptance
 
 - `arch-dohm.1` A command's `decide` receives its own lifecycle and nothing else, so no other stream and no read model can reach a decision (T1; the signature in [`arch-5mh`](core.req.md)).
-- `arch-dohm.2` A second claim of a stream is refused: `add_of_an_existing_task_is_refused`.
-- `arch-dohm.3` Writers on separate connections that claim one stream leave exactly one accepted: `writers_claiming_one_stream_leave_exactly_one_accepted` (the `postgres` recipe).
+- `arch-dohm.2` A second claim of a stream is refused: an entity test.
+- `arch-dohm.3` Writers on separate connections that claim one stream leave exactly one accepted: `just postgres`.
 - `arch-dohm.4` Review checks that no query result is passed into a command as proof that a value is free (T4, gap ledger).
 
 ## `arch-fdo` Illegal states shall be unrepresentable
@@ -179,8 +176,8 @@ verification: exempt
 verification-reason: review only (T4); no gate is built
 
 Sum-type state, each variant carrying only the data valid in it; parse, don't validate, at the
-edge; refined types at construction (`Amount::new` returns `None` for zero; `Title::new` refuses
-a blank or over-long title). A stored value is loaded under the type's stored rule, not by its
+edge; refined types at construction (a constructor returns `None` or a refusal for a value outside
+its rule). A stored value is loaded under the type's stored rule, not by its
 constructor ([`arch-v9j1`](core.req.md)). Fields stay private where a constructor enforces an
 invariant.
 
@@ -195,18 +192,18 @@ the edge; that rule may be tightened at any time. Its `Deserialize` holds the st
 loosest rule under which any stored value was accepted. The stored rule is never tightened,
 because facts are never rewritten ([`arch-btw1`](core.req.md)) and a value that was valid on
 its day must load for as long as it is stored; it is loosened together with the rule for new
-input. Loading never calls the constructor. A refinement the representation carries (`Amount`
+input. Loading never calls the constructor. A refinement the representation carries (an amount
 over a non-zero integer) is its own stored rule.
 
-`Title` shows the form: `Title::new` checks `LIMIT`, `TryFrom<String>` checks `STORED_LIMIT`,
-and a constant assertion keeps the first from exceeding the second.
+The form: the constructor checks the limit for new input, `TryFrom<String>` checks the stored
+limit, and a constant assertion keeps the first from exceeding the second.
 
 ### Acceptance
 
-- `arch-v9j1.1` A title stored at the stored limit loads through the store: `a_title_stored_under_the_rule_of_its_day_loads_whatever_the_rule_for_new_titles_is_now`. While the two limits are equal this test cannot tell a load that calls the constructor from one that does not; it was seen to fail as `StoreError::Corrupt` only with `Title::LIMIT` lowered by hand (decision record 0011).
-- `arch-v9j1.4` The `TryFrom` of a type marked `#[serde(try_from)]` does not call the type's `new`: the `refined` recipe (T3; mutants G31 and G32). A helper that both call is review (T4, gap ledger).
-- `arch-v9j1.2` The rule for new input cannot be looser than the stored rule, and the stored rule cannot be tightened below it: a constant assertion (E0080; mutants C15 and C16).
-- `arch-v9j1.3` The stored rule still refuses what was never valid: `a_stored_blank_title_is_refused_on_load`, `a_stored_over_long_title_is_refused_on_load` (mutants T24 and T80).
+- `arch-v9j1.1` A value stored at the stored limit loads through the store: a store-adapter test. While the two limits are equal this test cannot tell a load that calls the constructor from one that does not; it was seen to fail as `StoreError::Corrupt` only with the limit for new input lowered by hand.
+- `arch-v9j1.4` The `TryFrom` of a type marked `#[serde(try_from)]` does not call the type's `new`: the `refined` recipe (T3). A helper that both call is review (T4, gap ledger).
+- `arch-v9j1.2` The rule for new input cannot be looser than the stored rule, and the stored rule cannot be tightened below it: a constant assertion, a compile error (E0080).
+- `arch-v9j1.3` The stored rule still refuses what was never valid, a blank or over-long stored value: the stored-encoding test.
 
 ## `arch-f5d` State that survives a crash or is observable shall be an explicit lifecycle
 
@@ -216,7 +213,7 @@ can observe it: a named `enum` with `decide` and `evolve`, however few states it
 | Where it hides | Looks like | Form |
 |---|---|---|
 | `bool` beside data | `exists: bool, value: u64` | `enum` with the data in the variant |
-| `Option` valid in one phase | `shipped_at: Option<Timestamp>` | move the field into that variant |
+| `Option` valid in one phase | `closed_at: Option<Timestamp>` | move the field into that variant |
 | Shared flag | `Arc<AtomicBool>`, `Arc<Mutex<Status>>` | a lifecycle in the store |
 | Position in an `async fn` | two durable writes in one future | a process manager ([shell](shell.req.md)) |
 
@@ -225,9 +222,8 @@ flag with no transitions.
 
 ### Shape
 
-`domain/src/task.rs` is one lifecycle in full: its state, events, refusals, a refined type,
-two commands, a derived view, the EARS contract on each
-function and a test per clause. Copy its form.
+A lifecycle is one module in full: its state, events, refusals, refined types, commands,
+derived views, the EARS contract on each function and a test per clause.
 
 ### Acceptance
 
@@ -242,7 +238,7 @@ No wildcard arm on a state, event or refusal type. Spell out every pair in a tup
 ### Acceptance
 
 - `arch-j0k.1` The workspace denies `clippy::wildcard_enum_match_arm` (T3, every `just check`).
-- `arch-j0k.2` The `wildcards` recipe rejects a tuple element in `domain` or `app` that is `_`, `..` or a bare name, which the lint does not see (T3; mutant G19). Review checks a wildcard nested in a variant, and tuple matches elsewhere (T4, gap ledger).
+- `arch-j0k.2` The `wildcards` recipe rejects a tuple element in `domain` or `app` that is `_`, `..` or a bare name, which the lint does not see (T3). Review checks a wildcard nested in a variant, and tuple matches elsewhere (T4, gap ledger).
 
 ## `arch-1q6` Errors that are matched on shall be concrete enums
 
@@ -268,5 +264,5 @@ may not, because facts are never rewritten.
 
 ### Acceptance
 
-- `arch-btw1.1` The test `domain/tests/stored_encoding.rs` pins the JSON of every variant of every stored type and fails when one changes (mutant T20).
-- `arch-btw1.2` A new variant does not compile until that test's match names its JSON (T1; mutant G24), and the `stored` recipe rejects a stored type or variant with no sample there (T3; mutant G25). Review checks a struct stored only as a field (T4, gap ledger).
+- `arch-btw1.1` The stored-encoding test pins the JSON of every variant of every stored type and fails when one changes.
+- `arch-btw1.2` A new variant does not compile until the stored-encoding test's match names its JSON (T1), and the `stored` recipe rejects a stored type or variant with no sample there (T3). Review checks a struct stored only as a field (T4, gap ledger).

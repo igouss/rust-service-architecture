@@ -4,8 +4,7 @@ prefix: arch
 
 # Ring 1: the raw store
 
-The traits a store adapter implements, below the typed unit of work of
-[`ports.req.md`](ports.req.md): text, versions and positions, and nothing of the domain.
+The traits a store adapter implements, below the [typed unit of work](ports.req.md): text, versions and positions, and nothing of the domain.
 
 ## `arch-iv3d` A store adapter shall implement only the raw store, over text, versions and positions
 
@@ -91,6 +90,6 @@ A `Writer` method's contract is its name and the conformance suite, which every 
 
 ### Acceptance
 
-- `arch-iv3d.1` The key to the raw store cannot be built or minted outside `ports` (E0603, E0624; mutants C11 and C12).
-- `arch-iv3d.2` A `Unit` cannot be built around a writer outside `ports` (E0451; mutant C13).
-- `arch-iv3d.3` The `raw-store` recipe fails when a driven adapter depends on `domain` or on a serializer outside its tests (T2, `just check`; mutant G10).
+- `arch-iv3d.1` The key to the raw store cannot be built or minted outside `ports`: a compile error (E0603, E0624).
+- `arch-iv3d.2` A `Unit` cannot be built around a writer outside `ports`: a compile error (E0451).
+- `arch-iv3d.3` The `raw-store` recipe fails when a driven adapter depends on `domain` or on a serializer outside its tests (T2, `just check`).

@@ -16,7 +16,7 @@ tooling ([enforcement](enforcement.req.md)).
 Roles are `hex-lint`'s exact vocabulary: `kernel`, `domain`, `port-and-adapter`, `usecase`,
 `driving-adapter`, `driven-adapter`, `infra`, `composition-root`. Crate names in this guide map
 to roles: `domain` → `domain`, `ports` → `port-and-adapter`, `app` → `usecase`, `adapter-*` →
-`driven-adapter` or `driving-adapter`, `bins/server` → `composition-root`. `"shared"` is the
+`driven-adapter` or `driving-adapter`, `server` → `composition-root`. `"shared"` is the
 reserved context for `kernel` and `infra`.
 
 ```toml
@@ -102,7 +102,7 @@ team or under agents; with a closed set, review is recognising a form.
 ### Acceptance
 
 - `arch-u8nl.1` Review checks that every public item of `domain` and `app` is one of the primitives or a type one of them names (T4→T3, gap ledger).
-- `arch-u8nl.2` The `traits` recipe rejects a `trait` declared outside `domain/src/lib.rs`, `app/src/lib.rs` and `ports/src` (T3; mutant G20).
+- `arch-u8nl.2` The `traits` recipe rejects a `trait` declared outside the root module of `domain`, the root module of `app` and the `ports` crate (T3).
 
 ## `arch-izj` A workspace shall start with six crates and grow only on a trigger
 
@@ -113,7 +113,7 @@ root `server`. Add a crate only when its trigger fires:
 |---|---|
 | `kernel` | a second bounded context, or types two contexts genuinely share |
 | `infra` | two adapters share tech glue |
-| a port conformance suite | a second adapter for the same port; the store's is `ports/tests/conformance/suite.rs` |
+| a port conformance suite | a second adapter for the same port |
 | `wire` | a consumer outside this process ([adapters](adapters.req.md)) |
 | a second four-ring stack | a genuinely separate bounded context; the contract between stacks is the wire schema |
 

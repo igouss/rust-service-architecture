@@ -18,7 +18,7 @@ and a sentence is what agents violate. An invariant the API can make impossible 
 One method closes a request and applies nothing: `Unit::strand`. It changes no lifecycle, so
 it is not a second way to change one; it is a second way to close a request, beside
 `Unit::finish` and `Unit::park`, and it exists for the relay alone, for the request whose
-reaction is the thing that fails ([`arch-22kr`](invariants.req.md), decision record 0024).
+reaction is the thing that fails ([`arch-22kr`](invariants.req.md)).
 Nothing else may call it: a request closed with nothing applied leaves its lifecycle waiting.
 
 ```rust
@@ -383,7 +383,7 @@ impl<K: Store> Journal for K {
 }
 ```
 
-What the shape rules out, each seen red against a mutant ([`arch-30c`](invariants.req.md),
+What the shape rules out ([`arch-30c`](invariants.req.md),
 [`arch-oif`](invariants.req.md)): a state written without a decision (E0308); a state that
 disagrees with its facts, since `Transition`'s fields are private (E0451) and its only
 constructor is the private fold through `evolve` (E0624); a fact that was never written,
@@ -403,16 +403,16 @@ the transaction: there is no expected version to pass and no conflict to retry.
 `Unit::apply`, `View::state`, `app::handle` and `app::react` take the id of the lifecycle
 they act on, and a `Recorded<S>` fact hands its policy a `StreamId<S>`. An id of one lifecycle
 passed where another's is expected does not compile. One lifecycle's stream is named after
-another's by a function that says so in its signature, as `fulfilment_of` does
-(`&StreamId<Payment>` to `StreamId<Fulfilment>`), so every such correlation can be found.
+another's by a function that says so in its signature (`&StreamId<A>` to `StreamId<B>`), so
+every such correlation can be found.
 
 Below the typed surface a stream is text: the raw store ([`arch-iv3d`](store.req.md)), a
 claimed request, and what a gateway is given.
 
 ### Acceptance
 
-- `arch-tx8f.1` A fact's stream handed to another lifecycle's reaction is a compile error (E0271; mutant C17).
-- `arch-tx8f.2` An id parsed for one lifecycle handed to another lifecycle's command is a compile error (E0271; mutant C18).
+- `arch-tx8f.1` A fact's stream handed to another lifecycle's reaction is a compile error (E0271).
+- `arch-tx8f.2` An id parsed for one lifecycle handed to another lifecycle's command is a compile error (E0271).
 
 ## `arch-9q4` Port traits shall live in the ports crate
 

@@ -25,7 +25,7 @@ with no wildcard arm. An `if` about business state in a handler is a ring violat
 A request that starts a new stream carries, in the `Idempotency-Key` header, the id the caller
 chose for it; the driving adapter uses that key as the stream id. A repeat of the request
 meets the stream its first arrival created, and the lifecycle refuses it by name
-(`AlreadyExists`, `AlreadyAuthorized`): the caller is answered 409 and nothing is created
+(an already-exists refusal): the caller is answered 409 and nothing is created
 twice. This is [`arch-dohm`](core.req.md) applied to the request itself: the value that must
 be unique is the stream. The adapter stores no key and compares none
 ([`arch-7h52`](adapters.req.md)). A request without a key gets a minted id and is not safe to
@@ -34,8 +34,8 @@ one.
 
 ### Acceptance
 
-- `arch-59ap.1` A creation repeated under its key creates nothing and is answered with the refusal: `a_task_posted_again_under_its_key_adds_no_second_task`, `a_payment_authorized_again_under_its_key_authorizes_no_second_payment` (mutant H10).
-- `arch-59ap.2` A key that is not a UUID is answered 400 before a command exists: `a_task_posted_under_a_key_that_is_not_a_uuid_answers_400_and_adds_nothing` (mutant H11).
+- `arch-59ap.1` A creation repeated under its key creates nothing and is answered with the refusal: a route test.
+- `arch-59ap.2` A key that is not a UUID is answered 400 before a command exists: a route test.
 
 ## `arch-m3z` Request and response types shall live only in adapters
 verification: exempt
@@ -65,9 +65,9 @@ last commits on power loss and was measured about a hundred times faster per com
 
 | The service's state | Store adapter |
 |---|---|
-| must survive the process, on one node | `adapter-sqlite` |
-| must survive the process, in a database several processes or other tools share | `adapter-postgres` |
-| is seen by other requests but may die with the process | `adapter-memory` |
+| must survive the process, on one node | the SQLite adapter |
+| must survive the process, in a database several processes or other tools share | the Postgres adapter |
+| is seen by other requests but may die with the process | the memory adapter |
 | none: every request is answered from its input and from other systems | none; see below |
 
 The shell and the driving adapters are written against `Journal` and `Outbox` and do not
@@ -75,9 +75,9 @@ change with the store; `main()` names the adapter. A store adapter's `on_commit`
 listener the composition root uses to tell driving adapters that a unit appended a fact;
 `Journal::write` calls it once, after the unit has committed.
 
-`ports/tests/conformance/suite.rs` is the contract of `ports::store`, written once, over
-lifecycles of its own. Each store adapter's `tests/conformance.rs` names the adapter as
-`Subject` and includes the file, so every case runs against every adapter and a new adapter
+The conformance suite is the contract of `ports::store`, written once, over lifecycles of its
+own. Each store adapter's conformance test names the adapter as `Subject` and includes the
+suite, so every case runs against every adapter and a new adapter
 is not done until all of them pass. An adapter's own test file holds only what the suite
 cannot ask of every store: for SQLite, a reopened file and a corrupt row; for Postgres,
 writers on separate connections.
@@ -89,9 +89,9 @@ the same gates.
 
 ### Acceptance
 
-- `arch-e5eb.1` Every case of the suite passes against the SQLite and memory adapters (`just test`) and against the Postgres adapter (`just postgres`, which needs a server and fails unless it counts every case as passed; mutant G26).
-- `arch-e5eb.2` The `raw-store` recipe fails when a crate that implements `Store` has no `tests/conformance.rs` that includes the suite (T2, `just check`; mutant G11).
-- `arch-e5eb.3` A fault planted in a store adapter fails a case of the suite: mutants T4 to T9, T14, T16, T26, T51, T59, T62, T70, T73 and T76 in the SQLite adapter, mutants T27 to T38, T60, T63, T71, T74 and T77 in the memory adapter, mutants T40 to T42, T52, T61, T64, T72, T75 and T78 in the Postgres adapter, mutants T17, T53 and T65 in the port.
+- `arch-e5eb.1` Every case of the suite passes against the SQLite and memory adapters (a store-adapter test, `just test`) and against the Postgres adapter (`just postgres`, which needs a server and fails unless it counts every case as passed).
+- `arch-e5eb.2` The `raw-store` recipe fails when a crate that implements `Store` has no conformance test that includes the suite (T2, `just check`).
+- `arch-e5eb.3` A fault planted in a store adapter, or in the port, fails a case of the suite.
 
 ## `arch-7h52` The memory store shall hold a bounded history, and what a service may forget shall not be a lifecycle
 
@@ -112,7 +112,7 @@ rebuild over a trimmed history fails where it would have produced a wrong read m
 `Memory::held` reports how much the store holds, for a service to publish.
 
 State rows and read-model rows are not trimmed by any store. The domain bounds them: a
-lifecycle is something the business counts (a task, a payment, a booking). What may be
+lifecycle is something the business counts (an order, an account, a booking). What may be
 forgotten, and whose keys the outside world can mint without limit (a session, a rate
 limiter's window, a cache entry), is not a lifecycle (`arch-f5d`): it lives inside the
 adapter that owns it, with that adapter's own expiry, and no decision reads it without it
@@ -129,11 +129,11 @@ the driving adapter's bound (`arch-kpb`), not the store's.
 
 ### Acceptance
 
-- `arch-7h52.1` The memory store drops facts beyond the kept number and keeps counting positions: `facts_beyond_the_kept_number_are_dropped_and_positions_keep_counting` (mutants T47 and T50).
-- `arch-7h52.2` A read that reaches into trimmed facts is refused: `a_read_of_facts_that_were_trimmed_is_refused` (mutant T48).
-- `arch-7h52.3` The memory store drops the oldest refusals beyond the kept number: `refusals_beyond_the_kept_number_drop_the_oldest` (mutant T49).
-- `arch-7h52.4` A request marked done is no longer held and is not claimed again: `a_done_request_is_no_longer_held` (mutant T32).
-- `arch-7h52.6` The memory store drops the oldest parked requests beyond the kept number and counts them: `with_as_many_parked_requests_as_are_kept_none_is_dropped`, `parked_requests_beyond_the_kept_number_drop_the_oldest_and_are_counted` (mutant T101).
+- `arch-7h52.1` The memory store drops facts beyond the kept number and keeps counting positions: a store-adapter test of the memory adapter.
+- `arch-7h52.2` A read that reaches into trimmed facts is refused: a store-adapter test of the memory adapter.
+- `arch-7h52.3` The memory store drops the oldest refusals beyond the kept number: a store-adapter test of the memory adapter.
+- `arch-7h52.4` A request marked done is no longer held and is not claimed again: a store-adapter test of the memory adapter.
+- `arch-7h52.6` The memory store drops the oldest parked requests beyond the kept number and counts them: a store-adapter test of the memory adapter.
 - `arch-7h52.5` Review checks that state with unbounded keys that may be forgotten is not modelled as a lifecycle (T4, gap ledger).
 
 ## `arch-m7du` The Postgres adapter shall run one unit of work at a time for its schema, and a read shall see one snapshot
@@ -160,29 +160,27 @@ The composition root chooses the durability, as it does for SQLite (`arch-0ev`):
 `Durability::Full` waits for the disk on every commit; `Durability::Normal` does not, and a
 server crash can lose the last commits but never leaves the database inconsistent. A disk
 sync is most of what a durable command costs: on the machine these were measured on, one sync
-took 4.2 ms and a durable command 5.6 ms, against 1.2 ms under `Normal`
-(`docs/adr/0006-postgres-as-one-writer.md`).
+took 4.2 ms and a durable command 5.6 ms, against 1.2 ms under `Normal`.
 
 The store port stays synchronous (`arch-v1q`), and the store can be opened, called and dropped
 from any thread, as the SQLite store can. The blocking client runs a runtime of its own and
 panics when called from a thread that is driving async tasks, so each pooled connection lives
 on a thread of its own inside the adapter and a call hands it one statement and waits.
 
-Without the lock, two units that interleave do one of three things, each observed
-(`bench/results/2026-11-15-postgres-writer-lock-spike.txt`): refuse a valid fact as out of
+Without the lock, two units that interleave do one of three things, each observed: refuse a valid fact as out of
 order, move a read model's position backwards, or lose an update to a read-model row. The
 last two raise no error.
 
 ### Acceptance
 
-- `arch-m7du.1` Writers on separate connections leave the read model equal to the fold of the facts, with positions 1 to N: `many_writers_on_one_schema_keep_the_tally_equal_to_the_facts` (mutant T39).
-- `arch-m7du.2` A read does not see a commit made after it began: `a_read_keeps_one_snapshot_while_another_writer_commits` (mutant T43).
-- `arch-m7du.5` The store is opened, used through `spawn_blocking`, used as the relay's outbox and dropped inside a runtime: `the_store_may_be_opened_and_used_inside_a_runtime`, `a_unit_of_work_runs_through_spawn_blocking_on_a_multi_thread_runtime`, `the_relay_runs_on_a_runtime_of_its_own_with_the_store_as_its_outbox`, `the_store_may_be_dropped_inside_a_runtime`.
-- `arch-m7du.6` A read runs while a unit is open in the same process, and a store whose connections the server closed answers the next command: `a_store_reads_on_one_connection_while_a_unit_is_open_on_another`, `a_store_whose_connections_the_server_closed_recovers` (mutant T44).
-- `arch-m7du.7` A failed unit leaves no open transaction on the connection it returns to the pool (mutant T45).
-- `arch-m7du.8` A store opened as `Normal` commits without waiting for the disk, and one opened as `Full` waits: `a_store_opened_as_normal_does_not_wait_for_the_disk`, `a_store_opened_as_full_commits_synchronously` (mutant T46).
+- `arch-m7du.1` Writers on separate connections leave the read model equal to the fold of the facts, with positions 1 to N: a store-adapter test of the Postgres adapter (`just postgres`).
+- `arch-m7du.2` A read does not see a commit made after it began: a store-adapter test of the Postgres adapter (`just postgres`).
+- `arch-m7du.5` The store is opened, used through `spawn_blocking`, used as the relay's outbox and dropped inside a runtime: a store-adapter test of the Postgres adapter (`just postgres`).
+- `arch-m7du.6` A read runs while a unit is open in the same process, and a store whose connections the server closed answers the next command: a store-adapter test of the Postgres adapter (`just postgres`).
+- `arch-m7du.7` A failed unit leaves no open transaction on the connection it returns to the pool (`just postgres`).
+- `arch-m7du.8` A store opened as `Normal` commits without waiting for the disk, and one opened as `Full` waits: a store-adapter test of the Postgres adapter (`just postgres`).
 - `arch-m7du.3` The `postgres` recipe passes against a server and fails when `STORE_POSTGRES_URL` is unset; the `postgres` job in continuous integration runs it.
-- `arch-m7du.4` A mutant that needs the server is reported as not killed when no test passed, so an unreachable server never reads as a kill (mutants T40 to T42).
+- `arch-m7du.4` A mutant that needs the server is reported as not killed when no test passed, so an unreachable server never reads as a kill.
 
 ## `arch-qoy` The wire crate shall exist only once a consumer outside the process exists
 

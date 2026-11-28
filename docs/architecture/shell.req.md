@@ -109,14 +109,10 @@ Cross-aggregate flows are process managers, never one command calling another an
 decider nested in a decider. A position in an `async fn` is not persisted state: a future
 holding two durable writes is an implicit state machine; replace it with a process manager.
 
-The example policies are in `app/src/tasks.rs` (`Task` folds a projection) and
-`app/src/payments.rs` (`Payment` starts a process manager, `Fulfilment` has no readers).
-`app/src/lib.rs` holds only the fixed machinery.
-
 ### Acceptance
 
-- `arch-cn9.1` A lifecycle with no policy is a compile error where it is handled (E0277; mutant C8).
-- `arch-cn9.2` A policy that skips its projection or its process manager fails the use-case tests (mutants T10, T11, T12).
+- `arch-cn9.1` A lifecycle with no policy is a compile error where it is handled (E0277).
+- `arch-cn9.2` A policy that skips its projection or its process manager fails a use-case test.
 
 ## `arch-w0v` Requests shall reach the outbox in the unit of work and be performed by the relay
 
@@ -164,8 +160,7 @@ reaction, because the reaction is what failed. A store that is `Unavailable` or
 `relay` waits on the gateway and makes blocking store calls around it, so it runs on a thread
 of its own with its own runtime, never on the executor that serves requests
 ([`arch-v1q`](ports.req.md)). The composition root starts that thread, passes over the outbox
-after each pause, and stops it on the signal that stops the driving adapters; `server` does so
-with a demonstration gateway that answers from nothing. A gateway that calls a real system is a
+after each pause, and stops it on the signal that stops the driving adapters. A gateway that calls a real system is a
 driven adapter in a crate of its own.
 
 ```rust
@@ -231,10 +226,7 @@ The read path is driving adapter → `app` query → `Journal::read` → the sto
 reads state rows (`View::state`, `View::states`) or a read model's rows (`View::row`,
 `View::rows`); it never calls `decide` and never reaches for SQL itself. Because readers run in
 the unit of work, a query after a command sees that command's effect. A page that shows two
-things reads them in one `Journal::read`, as `task_board` does, so they are one snapshot.
-
-The example queries (`open_tasks`, `task_tally`, `task_board`) follow the policy in
-`app/src/tasks.rs`.
+things reads them in one `Journal::read`, so they are one snapshot.
 
 ### Acceptance
 
@@ -250,7 +242,7 @@ A projection is for a view no single state row holds. `key` names the row a fact
 ### Acceptance
 
 - `arch-06ys.1` The purity gates of [`arch-zhm`](core.req.md) cover a projection as they cover `decide` (T2/T3).
-- `arch-06ys.2` Each projection's given-row-and-fact tests pass, and `cargo mutants` on its file leaves no survivor (CI).
+- `arch-06ys.2` Each projection's given-row-and-fact entity tests pass, and the mutation job leaves no survivor in the projection (CI).
 
 ## `arch-wmwy` A read model shall change shape by being rebuilt, never by being migrated
 

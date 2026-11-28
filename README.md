@@ -76,7 +76,8 @@ A feature is always a new instance of one of these, never a new kind of thing.
 - **Port and adapter**: a trait and its implementation, for I/O.
 
 The worked example is [`domain/src/task.rs`](domain/src/task.rs); the recipe is
-[`docs/how-to/add-a-use-case.md`](docs/how-to/add-a-use-case.md).
+[`docs/how-to/add-a-use-case.md`](docs/how-to/add-a-use-case.md). To start a service from
+this repository, see [Start a service from it](#start-a-service-from-it).
 
 ## What it guarantees, and how you can tell
 
@@ -88,10 +89,42 @@ The worked example is [`domain/src/task.rs`](domain/src/task.rs); the recipe is
 - **Time, ids and outside data enter as input**, never read inside the core, so any decision can be replayed in a test.
 - **Stored data keeps its encoding.** A test pins the JSON of every stored type.
 
-Each guarantee has a planted mutant that must fail, by a compile error, a named test or a
-gate. Mutation testing runs in continuous integration, not while you work: `just check` is the
-whole working loop and takes seconds. The rules, with ids like `arch-s6q`, are in [`docs/architecture/`](docs/architecture/);
-the reasons are in [`docs/adr/`](docs/adr/).
+Each guarantee is held by a compile error, a test or a gate. Mutation testing runs in
+continuous integration, not while you work: `just check` is the whole working loop and takes
+seconds. The rules, with ids like `arch-s6q`, are in [`docs/architecture/`](docs/architecture/).
+They are a standalone specification: this service is built on them, and they do not refer to it.
+
+## Start a service from it
+
+The tree is two things: fixed machinery you keep, and this example you replace. Keep the
+example compiling until your first lifecycle works end to end; it is the form you are copying.
+
+| Path | What to do |
+|---|---|
+| `ports/src/` | keep, byte for byte |
+| `adapter-sqlite/`, `adapter-memory/`, `adapter-postgres/` | keep the one store adapter your service uses, byte for byte, with its tests; delete the others with their workspace member lines. Without `adapter-postgres`, delete the `postgres` recipes and the `postgres` job too |
+| `app/src/lib.rs`, `domain/src/lib.rs` | keep; only their `pub mod` lines change |
+| `clippy.toml`, `rustfmt.toml`, the root `Cargo.toml`, `gates/`, `CLAUDE.md`, `.req/`, `requirements.toon`, `docs/`, `LICENSE-*`, `.gitignore` | keep |
+| `domain/src/task.rs`, `payment.rs`, `fulfilment.rs`; `app/src/tasks.rs`, `payments.rs`, `board.rs` | replace with your lifecycles, policies and queries |
+| `adapter-sqlite/tests/store.rs`, `domain/tests/stored_encoding.rs` | port: keep every assertion's intent, swap the example types for yours |
+| `adapter-http/src/`, `adapter-http/tests/routes/` | keep `blocking`, `Changes`, the frame encoding and the request span (rename its `task` and `payment` fields); replace the routes, the page and the renderers |
+| `server/`, `justfile` | keep; rename the `TASKS_*` settings and the default database file. Replace `server/src/warehouse.rs` with your gateways, each in an adapter crate of its own once it calls a real system; without a process manager, delete the relay |
+| `README.md`, `AGENTS.md` | rewrite for your service |
+
+1. Copy the tree into a new repository. In every `Cargo.toml`, change `context = "example"` to
+   your bounded context's name; `hex-lint` requires every crate to carry one.
+2. Add your first lifecycle beside the examples, following
+   [`add-a-use-case.md`](docs/how-to/add-a-use-case.md), until `just check` is green with both present.
+3. Delete the example files, their `pub mod` lines and their routes. The compiler names what
+   still refers to them.
+4. Choose the durability in `server`: `full` syncs to disk on every commit; `normal` survives a
+   process crash, can lose the last commits on power loss, and commits about a hundred times
+   faster. The default is `full`.
+5. If a process manager of yours issues requests, write a `Gateway` for each receiver, with
+   the `Reply` it answers, `impl From<ThatReply>` and `impl From<Undelivered<ThatRequest>>`
+   for the process manager's `Reaction`, and run `app::relay` on a thread of its own with the
+   number of attempts a request gets, the waits between them (`app::Retry`) and the moment
+   your composition root reads from its clock (`arch-w0v`).
 
 ## Licence
 
@@ -101,15 +134,12 @@ MIT or Apache-2.0, at your option.
 
 It is for a service whose commands run one at a time: SQLite on one node, state held in
 memory, or Postgres behind a writer lock. That is what lets one transaction hold everything a
-command causes. A service that needs commands to commit concurrently changes the design;
-[`docs/adr/0001`](docs/adr/0001-state-rows-with-facts-as-history.md) and
-[`0006`](docs/adr/0006-postgres-as-one-writer.md) say how.
+command causes. A service that needs commands to commit concurrently changes the design.
 
 ## Measured
 
-One laptop, one NVMe disk, 30 timed calls per figure, three runs; `bench/results/` has every
-run and its conditions. Commit ids and the `baseline-2026-11-11` tag named in those files and in
-`docs/adr/` belong to the development history, which is not published. Treat these as the shape of the costs, not as promises.
+One laptop, one NVMe disk, 30 timed calls per figure, three runs, with a benchmark that is no
+longer in this tree. Treat these as the shape of the costs, not as promises.
 
 - **The durability setting decides write speed.** A command costs about 4 ms with
   `TASKS_DURABILITY=full`, which syncs to disk on every commit, and about 60 µs with `normal`,
@@ -129,7 +159,7 @@ Not built:
 - **A gateway to a real system.** The warehouse in `server` answers from nothing; it shows
   where a gateway plugs in, not how to call one.
 - **Compensation.** A fulfilment that is abandoned leaves its payment captured and tells
-  nobody; decision record 0027 proposes two ways to close that and takes neither.
+  nobody.
 - **Schema migrations.** State rows are meant to change shape by migration; there is no
   migration mechanism yet, and the tables are created only if absent.
 - **A scheduler adapter, a published wire format for other services, authentication.**

@@ -80,7 +80,7 @@ pub fn pins(_asked: &[String]) -> Result<Verdict, Unread> {
         found: unpinned(&workflows)?,
         fix: vec![
             String::from("A tool built from a branch is whatever the branch holds the day CI runs, so a green no longer says which gate passed it."),
-            String::from("Fix: add `--rev <commit>`, the 40-hex id `git ls-remote <url> HEAD` prints, once `just check` passes with that build (docs/adr/0017-gate-tools-are-pinned.md)."),
+            String::from("Fix: add `--rev <commit>`, the 40-hex id `git ls-remote <url> HEAD` prints, once `just check` passes with that build."),
         ],
     })
 }

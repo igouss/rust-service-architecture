@@ -17,12 +17,12 @@ verification-reason: review only (T4); no gate is built
 | Ring | Operator drafts | Implementer writes | Verified by |
 |---|---|---|---|
 | 0 `domain` | state, event and refusal enums, command structs, refined types, the `decide`, `react`, `evolve` and projection signatures, EARS contracts | the bodies | given/when/then tests |
-| 1 `ports` | the traits and the types that cross them | nothing | the compile-time mutants |
+| 1 `ports` | the traits and the types that cross them | nothing | compile errors |
 | 2 `app` | which projections and process managers read each lifecycle's facts | the policies and queries | use-case tests against the real store |
 | 3 adapters | nothing beyond the port trait | everything | the adapter's own tests |
 
-Put the effort into Rings 0 and 1. The form to copy is `domain/src/task.rs`: one file per
-lifecycle, holding its state, events, refusals, commands, projections and tests.
+Put the effort into Rings 0 and 1. The form is one file per lifecycle, holding its state,
+events, refusals, commands, projections and tests.
 
 ### Acceptance
 
@@ -50,9 +50,9 @@ then regenerate the affected bodies.
 A contract is written in EARS, one clause per behaviour, and each clause becomes one test
 named after it:
 
-- Event-driven: "While the task is `Open`, when `CompleteTask` is decided, `decide` shall emit `Completed`."
-- Unwanted behaviour: "If the task is `Done`, then `decide` shall refuse with `AlreadyDone`."
-- State-driven: "While the fulfilment is `Reserving`, when stock is unavailable, `react` shall emit `Abandoned` and request nothing."
+- Event-driven: "While the account is `Open`, when `CloseAccount` is decided, `decide` shall emit `Closed`."
+- Unwanted behaviour: "If the account is `Closed`, then `decide` shall refuse with `AlreadyClosed`."
+- State-driven: "While the process is `Waiting`, when the gateway rejects its request, `react` shall emit `Abandoned` and request nothing."
 
 A doc comment carries a contract on the item it binds, and nothing else. Every other comment
 is banned. The mutation job in continuous integration checks,
@@ -60,7 +60,7 @@ after the fact, that each clause's test would catch a change to it.
 
 ### Acceptance
 
-- `arch-0d2.1` The comment scan of `just check` rejects any line or block comment that is not a doc comment or a toolchain directive (T3; mutants G5, G14 and G15).
+- `arch-0d2.1` The comment scan of `just check` rejects any line or block comment that is not a doc comment or a toolchain directive (T3).
 - `arch-0d2.2` The mutation job reports no survivor in the file ([`arch-h6j`](enforcement.req.md)).
 
 ## `arch-0id` Invariants shall live in a req document with minted ids
@@ -73,7 +73,7 @@ after each edit.
 
 ### Acceptance
 
-- `arch-0id.1` The `req check --out requirements.toon` run exits 0 (CI).
+- `arch-0id.1` The `req check` run exits 0 (CI).
 
 ## `arch-saq` A service shall be built inward-out
 verification: exempt
