@@ -62,7 +62,8 @@ verification: exempt
 verification-reason: no check is kept in the reference implementation
 
 A claim leases the entry in the same write that hands it out; a relay that dies leaves it to be
-claimed after the lease. A lease is not a lock: a slow consumer can run twice, which
+claimed after the lease. Each claim counts an attempt, so an entry that kills its relay parks at
+the bound. A lease is not a lock: a slow consumer can run twice, which
 `arch-fif` allows for. Entries are claimed and marked done, never read by a cursor over ids: ids
 commit out of order, so a cursor skips an entry that commits late.
 
@@ -117,8 +118,8 @@ verification: exempt
 verification-reason: review only; no gate is built
 
 Store and gateway ports are native `async fn` in traits; `domain` is sync. No bare
-`tokio::spawn`: `main()` owns tasks in a `JoinSet` with a `CancellationToken` and joins them on
-shutdown. Any `.await` may be the last line that runs, so what must complete is in a commit or
+`tokio::spawn`: `main()` owns tasks in a `JoinSet` with a `CancellationToken`, stops serving when
+any task ends, and joins them on shutdown. Any `.await` may be the last line that runs, so what must complete is in a commit or
 the outbox. Channels are bounded. Blocking calls (SQLite, CPU work) run in `spawn_blocking`
 inside the adapter. Timeouts and rate limits are `tower` layers in adapters. Every
 external input is bounded: body size, page size, batch size.

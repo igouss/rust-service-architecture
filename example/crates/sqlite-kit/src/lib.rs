@@ -215,7 +215,7 @@ fn claimed(
     {
         let mut statement: rusqlite::CachedStatement<'_> = transaction
             .prepare_cached(
-                "SELECT e.id, e.stream, e.body, COALESCE(d.attempts, 0) FROM entries e
+                "SELECT e.id, e.stream, e.body, COALESCE(d.attempts, 0) + 1 FROM entries e
                  LEFT JOIN deliveries d ON d.entry = e.id AND d.consumer = ?5
                  WHERE e.lifecycle = ?1 AND e.kind = ?2 AND e.not_before <= ?3
                    AND (d.entry IS NULL OR (d.done = 0 AND d.parked_cause IS NULL AND d.not_before <= ?3))
@@ -232,8 +232,8 @@ fn claimed(
     for leased in &entries {
         transaction
             .prepare_cached(
-                "INSERT INTO deliveries (entry, consumer, not_before) VALUES (?1, ?2, ?3)
-                 ON CONFLICT (entry, consumer) DO UPDATE SET not_before = excluded.not_before",
+                "INSERT INTO deliveries (entry, consumer, attempts, not_before) VALUES (?1, ?2, 1, ?3)
+                 ON CONFLICT (entry, consumer) DO UPDATE SET attempts = attempts + 1, not_before = excluded.not_before",
             )
             .map_err(unavailable)?
             .execute(params![stored("entry", leased.id.get())?, consumer, until])
@@ -298,7 +298,7 @@ impl Store for Sqlite {
         self.store(move |connection: &mut Connection| {
             marked(
                 connection,
-                "UPDATE deliveries SET attempts = attempts + 1, not_before = ?3 WHERE entry = ?1 AND consumer = ?2",
+                "UPDATE deliveries SET not_before = ?3 WHERE entry = ?1 AND consumer = ?2",
                 params![id, consumer, again],
             )
         })

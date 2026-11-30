@@ -144,11 +144,14 @@ impl<K: Store> Application<K> {
                 }
             };
             let id: Id<C::Reads> = Id::new(entry.stream.clone());
-            let failures: u32 = entry.attempts.saturating_add(1);
-            let parked: Option<String> = match gateway.perform(entry.id, &entry.stream, &request).await {
+            let replied: Result<G::Reply, GatewayError> = match exhausted(&entry, retry) {
+                Some(cause) => Err(GatewayError::Unavailable { cause }),
+                None => gateway.perform(entry.id, &entry.stream, &request).await,
+            };
+            let parked: Option<String> = match replied {
                 Ok(reply) => self.submit(&id, C::from(reply), RELAY, entry.id).await?,
-                Err(GatewayError::Unavailable { .. }) if failures < retry.attempts.get() => {
-                    store.failed(entry.id, RELAY, retry.again(now, failures)).await?;
+                Err(GatewayError::Unavailable { .. }) if entry.attempts < retry.attempts.get() => {
+                    store.failed(entry.id, RELAY, retry.again(now, entry.attempts)).await?;
                     continue;
                 }
                 Err(GatewayError::Unavailable { cause } | GatewayError::Rejected { cause }) => {
@@ -180,9 +183,10 @@ impl<K: Store> Application<K> {
                     continue;
                 }
             };
-            let parked: Option<String> = match F::consume(&Id::new(entry.stream.clone()), &event) {
-                Some((target, command)) => self.submit::<F::Submits>(&target, command, F::NAME, entry.id).await?,
-                None => None,
+            let parked: Option<String> = match (exhausted(&entry, retry), F::consume(&Id::new(entry.stream.clone()), &event)) {
+                (Some(cause), _submits) => Some(cause),
+                (None, Some((target, command))) => self.submit::<F::Submits>(&target, command, F::NAME, entry.id).await?,
+                (None, None) => None,
             };
             consumed += self.finish(entry.id, F::NAME, parked).await?;
         }
@@ -207,4 +211,8 @@ impl<K: Store> Application<K> {
             Some(cause) => self.store.park(entry, consumer, &cause).await.map(|()| 0),
         }
     }
+}
+
+fn exhausted(entry: &Entry, retry: &Retry) -> Option<String> {
+    (entry.attempts > retry.attempts.get()).then(|| format!("claimed {} times without an outcome", entry.attempts))
 }

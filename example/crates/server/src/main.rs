@@ -12,7 +12,7 @@ use ports::{EntryId, Gateway, GatewayError, Moment, StoreError};
 use sqlite_kit::Sqlite;
 use tokio::net::TcpListener;
 use tokio::task::JoinSet;
-use tokio_util::sync::CancellationToken;
+use tokio_util::sync::{CancellationToken, DropGuard};
 
 const DATABASE: &str = "service.db";
 const LISTEN: SocketAddr = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 3000));
@@ -44,6 +44,7 @@ impl Gateway<PaymentRequest> for AlwaysCharged {
 }
 
 async fn passes<K: Store>(payments: payments_app::UseCase<K>, shipping: shipping_app::UseCase<K>, stop: CancellationToken) {
+    let _stop_when_ended: DropGuard = stop.clone().drop_guard();
     let gateway: AlwaysCharged = AlwaysCharged;
     loop {
         let now: Moment = moment(SystemTime::now());
@@ -60,11 +61,13 @@ async fn passes<K: Store>(payments: payments_app::UseCase<K>, shipping: shipping
     }
 }
 
-async fn interrupted(stop: CancellationToken) {
-    if let Err(error) = tokio::signal::ctrl_c().await {
-        tracing::error!(%error, "cannot wait for ctrl-c, stopping");
+async fn stopped(stop: CancellationToken) {
+    tokio::select! {
+        () = stop.cancelled() => (),
+        interrupted = tokio::signal::ctrl_c() => if let Err(error) = interrupted {
+            tracing::error!(%error, "cannot wait for ctrl-c, stopping");
+        },
     }
-    stop.cancel();
 }
 
 async fn served() -> Result<(), String> {
@@ -88,7 +91,7 @@ async fn served() -> Result<(), String> {
     let mut background: JoinSet<()> = JoinSet::new();
     background.spawn(passes(payments, shipping, stop.clone()));
     let serving: Result<(), String> = axum::serve(listener, routes)
-        .with_graceful_shutdown(interrupted(stop.clone()))
+        .with_graceful_shutdown(stopped(stop.clone()))
         .await
         .map_err(|error: std::io::Error| format!("stopped serving: {error}"));
     stop.cancel();
