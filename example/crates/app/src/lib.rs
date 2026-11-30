@@ -1,3 +1,4 @@
+use std::fmt::Debug;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
@@ -128,6 +129,7 @@ impl<K: Store> Application<K> {
     where
         C: Command + Clone + From<G::Reply> + From<Undelivered<<C::Reads as Lifecycle>::Request>>,
         G: Gateway<<C::Reads as Lifecycle>::Request>,
+        <C::Reads as Lifecycle>::Refusal: Debug,
     {
         let store: &K = self.store.as_ref();
         let name: &'static str = <C::Reads as Lifecycle>::NAME;
@@ -143,41 +145,28 @@ impl<K: Store> Application<K> {
             };
             let id: Id<C::Reads> = Id::new(entry.stream.clone());
             let failures: u32 = entry.attempts.saturating_add(1);
-            match gateway.perform(entry.id, &entry.stream, &request).await {
-                Ok(reply) => match self.submit(&id, C::from(reply), RELAY, entry.id).await {
-                    Ok(()) => {
-                        store.done(entry.id, RELAY).await?;
-                        performed += 1;
-                    }
-                    Err(down @ StoreError::Unavailable { .. }) => return Err(down),
-                    Err(error @ (StoreError::Corrupt { .. } | StoreError::Unencodable { .. } | StoreError::Contended { .. })) => {
-                        store.park(entry.id, RELAY, &format!("{error:?}")).await?
-                    }
-                },
-                Err(GatewayError::Unavailable { .. }) if failures < retry.attempts.get() => store.failed(entry.id, RELAY, retry.again(now, failures)).await?,
+            let parked: Option<String> = match gateway.perform(entry.id, &entry.stream, &request).await {
+                Ok(reply) => self.submit(&id, C::from(reply), RELAY, entry.id).await?,
+                Err(GatewayError::Unavailable { .. }) if failures < retry.attempts.get() => {
+                    store.failed(entry.id, RELAY, retry.again(now, failures)).await?;
+                    continue;
+                }
                 Err(GatewayError::Unavailable { cause } | GatewayError::Rejected { cause }) => {
-                    match self.submit(&id, C::from(Undelivered { request }), RELAY, entry.id).await {
-                        Ok(()) => store.park(entry.id, RELAY, &cause).await?,
-                        Err(down @ StoreError::Unavailable { .. }) => return Err(down),
-                        Err(error @ (StoreError::Corrupt { .. } | StoreError::Unencodable { .. } | StoreError::Contended { .. })) => {
-                            store.park(entry.id, RELAY, &format!("{cause}: {error:?}")).await?
-                        }
+                    match self.submit(&id, C::from(Undelivered { request }), RELAY, entry.id).await? {
+                        Some(also) => Some(format!("{cause}: {also}")),
+                        None => Some(cause),
                     }
                 }
-            }
+            };
+            performed += self.finish(entry.id, RELAY, parked).await?;
         }
         Ok(performed)
-    }
-
-    async fn submit<C: Command + Clone>(&self, target: &Target<C>, command: C, consumer: &'static str, entry: EntryId) -> Result<(), StoreError> {
-        self.handle(target, command, Some(&Key::of(consumer, entry)))
-            .await
-            .map(|_answer: Answer<<C::Reads as Lifecycle>::Refusal>| ())
     }
 
     pub async fn consume<F: Consumer>(&self, limit: usize, retry: &Retry, now: Moment) -> Result<usize, StoreError>
     where
         F::Submits: Clone,
+        <<F::Submits as Command>::Reads as Lifecycle>::Refusal: Debug,
     {
         let store: &K = self.store.as_ref();
         let name: &'static str = <F::Of as Lifecycle>::NAME;
@@ -191,23 +180,31 @@ impl<K: Store> Application<K> {
                     continue;
                 }
             };
-            let submitted: Result<(), StoreError> = match F::consume(&Id::new(entry.stream.clone()), &event) {
-                Some((target, command)) => self.submit::<F::Submits>(&target, command, F::NAME, entry.id).await,
-                None => Ok(()),
+            let parked: Option<String> = match F::consume(&Id::new(entry.stream.clone()), &event) {
+                Some((target, command)) => self.submit::<F::Submits>(&target, command, F::NAME, entry.id).await?,
+                None => None,
             };
-            match submitted {
-                Ok(()) => {
-                    store.done(entry.id, F::NAME).await?;
-                    consumed += 1;
-                }
-                Err(StoreError::Unavailable { .. }) if entry.attempts.saturating_add(1) < retry.attempts.get() => {
-                    store.failed(entry.id, F::NAME, retry.again(now, entry.attempts.saturating_add(1))).await?
-                }
-                Err(error @ (StoreError::Unavailable { .. } | StoreError::Corrupt { .. } | StoreError::Unencodable { .. } | StoreError::Contended { .. })) => {
-                    store.park(entry.id, F::NAME, &format!("{error:?}")).await?
-                }
-            }
+            consumed += self.finish(entry.id, F::NAME, parked).await?;
         }
         Ok(consumed)
+    }
+
+    async fn submit<C: Command + Clone>(&self, target: &Target<C>, command: C, consumer: &'static str, entry: EntryId) -> Result<Option<String>, StoreError>
+    where
+        <C::Reads as Lifecycle>::Refusal: Debug,
+    {
+        match self.handle(target, command, Some(&Key::of(consumer, entry))).await {
+            Ok(Answer::Accepted(_version)) => Ok(None),
+            Ok(Answer::Refused(refusal)) => Ok(Some(format!("refused: {refusal:?}"))),
+            Err(down @ StoreError::Unavailable { .. }) => Err(down),
+            Err(error @ (StoreError::Corrupt { .. } | StoreError::Unencodable { .. } | StoreError::Contended { .. })) => Ok(Some(format!("{error:?}"))),
+        }
+    }
+
+    async fn finish(&self, entry: EntryId, consumer: &'static str, parked: Option<String>) -> Result<usize, StoreError> {
+        match parked {
+            None => self.store.done(entry, consumer).await.map(|()| 1),
+            Some(cause) => self.store.park(entry, consumer, &cause).await.map(|()| 0),
+        }
     }
 }

@@ -71,7 +71,8 @@ commit out of order, so a cursor skips an entry that commits late.
 A gateway's reply comes back as a command on the issuing stream. `Unavailable`
 is retried with doubling waits up to a bound the composition root sets; `Rejected`, or the
 bound reached, parks the entry with its cause and submits the command that tells the
-lifecycle the request went undelivered, so no process waits forever.
+lifecycle the request went undelivered, so no process waits forever. A command that a reply or
+a consumer submits and its stream refuses parks the entry with the refusal as its cause.
 
 ## `arch-06ys` Derived data shall be a consumer's pure fold, rebuildable by a command
 verification: exempt
