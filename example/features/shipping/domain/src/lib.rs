@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-use domain::{Command, Lifecycle, Never, Step, StepOf};
+use domain::{Command, Consumer, Id, Lifecycle, Never, Step, StepOf};
+use payments_domain::{Payment, PaymentEvent};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Shipment {
@@ -47,6 +48,23 @@ impl Command for Ship {
         match state {
             Shipment::Absent => Ok(Step::events(vec![ShipmentEvent::Shipped])),
             Shipment::Shipped => Err(ShipmentRefusal::AlreadyShipped),
+        }
+    }
+}
+
+pub struct ShipWhenCharged;
+
+impl Consumer for ShipWhenCharged {
+    const NAME: &'static str = "ship-when-charged";
+    type Of = Payment;
+    type Submits = Ship;
+
+    /// When a payment emits `Charged`, `consume` shall ship the shipment with the payment's id.
+    /// When a payment emits any other event, `consume` shall submit nothing.
+    fn consume(payment: &Id<Payment>, event: &PaymentEvent) -> Option<(Id<Shipment>, Ship)> {
+        match event {
+            PaymentEvent::Charged => Some((Id::new(payment.as_str()), Ship)),
+            PaymentEvent::ChargeRequested { .. } | PaymentEvent::Failed => None,
         }
     }
 }

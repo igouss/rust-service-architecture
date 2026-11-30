@@ -1,7 +1,5 @@
 use std::future::Future;
 
-use domain::{Id, Lifecycle};
-
 pub mod store;
 
 macro_rules! ordinal {
@@ -48,9 +46,4 @@ pub enum GatewayError {
 pub trait Gateway<R>: Send + Sync {
     type Reply: Send;
     fn perform(&self, entry: EntryId, stream: &str, request: &R) -> impl Future<Output = Result<Self::Reply, GatewayError>> + Send;
-}
-
-pub trait Consumer<S: Lifecycle>: Send + Sync {
-    const NAME: &'static str;
-    fn consume(&self, entry: EntryId, stream: &Id<S>, event: &S::Event) -> impl Future<Output = Result<(), StoreError>> + Send;
 }

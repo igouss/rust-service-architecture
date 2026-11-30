@@ -1,9 +1,9 @@
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
-use domain::{Command, Id, Lifecycle, StepOf, Undelivered};
+use domain::{Command, Consumer, Id, Lifecycle, StepOf, Target, Undelivered};
 use ports::store::{Entry, EntryKind, Store};
-use ports::{Consumer, EntryId, Gateway, GatewayError, Moment, StoreError, Version};
+use ports::{EntryId, Gateway, GatewayError, Moment, StoreError, Version};
 
 use stored::Committed;
 
@@ -30,7 +30,7 @@ impl Key {
         &self.0
     }
 
-    pub fn of(consumer: &str, entry: EntryId) -> Key {
+    fn of(consumer: &str, entry: EntryId) -> Key {
         Key(format!("entry-{consumer}-{}", entry.get()))
     }
 }
@@ -144,7 +144,7 @@ impl<K: Store> Application<K> {
             let id: Id<C::Reads> = Id::new(entry.stream.clone());
             let failures: u32 = entry.attempts.saturating_add(1);
             match gateway.perform(entry.id, &entry.stream, &request).await {
-                Ok(reply) => match self.settle(&id, C::from(reply), entry.id).await {
+                Ok(reply) => match self.submit(&id, C::from(reply), RELAY, entry.id).await {
                     Ok(()) => {
                         store.done(entry.id, RELAY).await?;
                         performed += 1;
@@ -156,7 +156,7 @@ impl<K: Store> Application<K> {
                 },
                 Err(GatewayError::Unavailable { .. }) if failures < retry.attempts.get() => store.failed(entry.id, RELAY, retry.again(now, failures)).await?,
                 Err(GatewayError::Unavailable { cause } | GatewayError::Rejected { cause }) => {
-                    match self.settle(&id, C::from(Undelivered { request }), entry.id).await {
+                    match self.submit(&id, C::from(Undelivered { request }), RELAY, entry.id).await {
                         Ok(()) => store.park(entry.id, RELAY, &cause).await?,
                         Err(down @ StoreError::Unavailable { .. }) => return Err(down),
                         Err(error @ (StoreError::Corrupt { .. } | StoreError::Unencodable { .. } | StoreError::Contended { .. })) => {
@@ -169,26 +169,33 @@ impl<K: Store> Application<K> {
         Ok(performed)
     }
 
-    async fn settle<C: Command + Clone>(&self, id: &Id<C::Reads>, command: C, entry: EntryId) -> Result<(), StoreError> {
-        self.handle(id, command, Some(&Key::of(RELAY, entry)))
+    async fn submit<C: Command + Clone>(&self, target: &Target<C>, command: C, consumer: &'static str, entry: EntryId) -> Result<(), StoreError> {
+        self.handle(target, command, Some(&Key::of(consumer, entry)))
             .await
             .map(|_answer: Answer<<C::Reads as Lifecycle>::Refusal>| ())
     }
 
-    pub async fn consume<S: Lifecycle, F: Consumer<S>>(&self, consumer: &F, limit: usize, retry: &Retry, now: Moment) -> Result<usize, StoreError> {
+    pub async fn consume<F: Consumer>(&self, limit: usize, retry: &Retry, now: Moment) -> Result<usize, StoreError>
+    where
+        F::Submits: Clone,
+    {
         let store: &K = self.store.as_ref();
-        let claimed: Vec<Entry> = store.claim(F::NAME, S::NAME, EntryKind::Event, limit, now, retry.until(now)).await?;
+        let name: &'static str = <F::Of as Lifecycle>::NAME;
+        let claimed: Vec<Entry> = store.claim(F::NAME, name, EntryKind::Event, limit, now, retry.until(now)).await?;
         let mut consumed: usize = 0;
         for entry in claimed {
-            let event: S::Event = match stored::decoded(S::NAME, &entry.body) {
+            let event: <F::Of as Lifecycle>::Event = match stored::decoded(name, &entry.body) {
                 Ok(event) => event,
                 Err(error) => {
                     store.park(entry.id, F::NAME, &format!("{error:?}")).await?;
                     continue;
                 }
             };
-            let id: Id<S> = Id::new(entry.stream.clone());
-            match consumer.consume(entry.id, &id, &event).await {
+            let submitted: Result<(), StoreError> = match F::consume(&Id::new(entry.stream.clone()), &event) {
+                Some((target, command)) => self.submit::<F::Submits>(&target, command, F::NAME, entry.id).await,
+                None => Ok(()),
+            };
+            match submitted {
                 Ok(()) => {
                     store.done(entry.id, F::NAME).await?;
                     consumed += 1;

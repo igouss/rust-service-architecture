@@ -8,7 +8,6 @@ role = "port-and-adapter"
 context = "shared"
 
 [dependencies]
-domain = { path = "../domain" }
 
 [lints]
 workspace = true

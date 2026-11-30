@@ -39,10 +39,10 @@ No state `enum`, no events, no `handle`.
 ## 4. Tier 2: a process
 
 A lifecycle like any other. What changes another stream or calls another system is a request or
-an event in the step, handled by a consumer in the feature's `app` and registered in `main()`
+an event in the step, handled by an `impl Consumer` in the feature's `domain`, run from its `app` and registered in `main()`
 (`arch-w0v`). A gateway's reply is a command back on the issuing stream; a request that will never
-be performed arrives as a command saying so (`arch-22kr`). Consumers are idempotent on the entry
-id (`arch-fif`). A feature that reads another's events depends on that feature's `domain`.
+be performed arrives as a command saying so (`arch-22kr`). The machinery keys what a consumer
+submits by the entry (`arch-fif`). A feature that reads another's events depends on that feature's `domain`.
 
 ## Stop and ask
 

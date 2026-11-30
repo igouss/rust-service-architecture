@@ -71,7 +71,7 @@ A feature is added, changed and deleted on its own, so it is one directory; the 
 feature share their technology's machinery, so that machinery is one crate per technology.
 
 `crates/` holds the shared machinery, one crate each: `domain` (`Lifecycle`, `Command`,
-`Step`, `Claim`, `Id`), `ports` (the store, gateway and consumer ports), `app` (the application: commit, retry,
+`Consumer`, `Step`, `Claim`, `Id`), `ports` (the store and gateway ports), `app` (the application: commit, retry,
 idempotency, relay), a kit per edge technology (`http-kit`: the router, the one error mapping,
 `Idempotency-Key`; a store kit: the connection, the transaction, the generic store) and
 `server`, whose `main()` wires every feature into generics by hand: no DI container, no
@@ -92,7 +92,7 @@ verification: exempt
 verification-reason: review only; no gate is built
 
 Record, Lifecycle (`impl Lifecycle`), Command (`impl Command`), Query (a port method returning a
-view), Consumer (handles outbox events: a command on another stream, a derived
+view), Consumer (`impl Consumer`: an event to a command on another stream, or a derived
 row), Port and adapter. The machinery that runs them is fixed. Anything else (a
 service object holding state, a helper that writes) is reshaped into one of these: with a
 closed set, review is recognising a form.

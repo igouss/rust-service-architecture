@@ -49,9 +49,13 @@ unit of work touches one stream. Delivery is at least once.
 
 ## `arch-fif` Every consumer shall be idempotent on the entry's id
 
-A consumer drops a second delivery by the outbox entry id. A command submitted by a consumer
-carries that id as its idempotency key (`arch-59ap`), so its effect on the target stream
-happens once.
+A consumer is a pure function in `domain` from an event to a target and a command; the
+machinery submits it under a key naming the entry and the consumer (`arch-59ap`), so its effect
+on the target stream happens once.
+
+### Acceptance
+
+- `arch-fif.1` A `consume` returning anything but a target and a command is a compile error (E0053), and a `domain` crate cannot name `handle` (E0432).
 
 ## `arch-1do9` A claimed outbox entry shall be handed to no other claim until its lease ends
 verification: exempt

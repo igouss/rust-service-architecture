@@ -43,7 +43,6 @@ verification-reason: review only; no gate is built
 |---|---|
 | an event carries what was decided | review |
 | no query result enters a write as proof of uniqueness | review |
-| purity of `app`, where consumers and folds are wired | `domain` only |
 | a wildcard nested in a variant (`Err(_)`) | review |
 | a store driver as an external dependency of `app` | review; the role matrix sees internal edges only |
 | lifecycle names unique in a service | review |

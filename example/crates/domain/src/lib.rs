@@ -48,6 +48,15 @@ pub trait Command {
     fn decide(self, state: &Self::Reads) -> Result<StepOf<Self::Reads>, <Self::Reads as Lifecycle>::Refusal>;
 }
 
+pub type Target<C> = Id<<C as Command>::Reads>;
+
+pub trait Consumer {
+    const NAME: &'static str;
+    type Of: Lifecycle;
+    type Submits: Command;
+    fn consume(stream: &Id<Self::Of>, event: &<Self::Of as Lifecycle>::Event) -> Option<(Target<Self::Submits>, Self::Submits)>;
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Undelivered<R> {
     pub request: R,

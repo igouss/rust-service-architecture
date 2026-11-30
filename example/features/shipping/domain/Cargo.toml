@@ -9,6 +9,7 @@ context = "example"
 pure-deps = ["serde"]
 
 [dependencies]
+payments-domain = { path = "../../payments/domain" }
 domain = { path = "../../../crates/domain" }
 serde = { workspace = true }
 
