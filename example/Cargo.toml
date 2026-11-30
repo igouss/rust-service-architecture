@@ -18,6 +18,9 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["f
 unused_must_use = "deny"
 unsafe_code = "forbid"
 
+[workspace.lints.cargo]
+unused_dependencies = "deny"
+
 [workspace.lints.clippy]
 wildcard_enum_match_arm = "deny"
 unwrap_used = "deny"

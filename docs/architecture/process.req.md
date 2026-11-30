@@ -20,7 +20,7 @@ its own change.
 ## `arch-4za` The workspace lints shall be set in the root manifest
 
 `unsafe_code = "forbid"`, `unused_must_use = "deny"`, clippy `wildcard_enum_match_arm`,
-`unwrap_used`, `expect_used` denied, with no `allow` anywhere.
+`unwrap_used`, `expect_used` and cargo `unused_dependencies` denied, with no `allow` anywhere.
 
 ### Acceptance
 
