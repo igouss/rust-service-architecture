@@ -58,28 +58,20 @@ types, signatures, EARS contracts and the transition table; port traits are the 
 Agents write bodies inward-out: `domain`, then `app`, then adapters; the operator
 reviews `main()`. An agent that thinks the skeleton wrong stops and proposes the change.
 
-## `arch-0d2` A contract shall be EARS clauses
-verification: exempt
-verification-reason: no check is kept in the reference implementation
-
-In the doc comment of the item it binds (`arch-mqj`): "While the account is
-`Active`, when `Close` is decided, `decide` shall emit `Closed`." "If the account is `Closed`,
-then `decide` shall refuse with `AlreadyClosed`."
-
 ## `arch-mqj` Source shall carry no comment but a directive, an escape or a contract
 verification: exempt
 verification-reason: review only; no gate is built
 
 Names and types carry the what; a why the code cannot show goes in the service's documents.
 What survives: a toolchain directive, `// fc-allow: <reason>` (`arch-tsu`), and a doc comment
-on the item it binds holding EARS clauses (`arch-0d2`) or a test's `Covers:` line.
+on the item it binds holding a test's `Covers:` line or the contract as EARS clauses: "While the
+account is `Active`, when `Close` is decided, `decide` shall emit `Closed`."
 
 ## `arch-n6d` A test shall have cyclomatic complexity 1
 verification: exempt
 verification-reason: review only; no gate is built
 
-A looping test has bugs of its own and hides which case failed: one case per test, with no
-`if`, `match`, loop, `&&` or `||` in its body.
+One case per test, with no `if`, `match`, loop, `&&` or `||` in its body.
 
 ## `arch-049` A commit message shall be a Scoped Commit
 verification: exempt

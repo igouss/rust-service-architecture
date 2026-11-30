@@ -12,23 +12,14 @@ case, or at Tier 0 the feature's port, never the store. The port says what must 
 
 The machinery loads the state and its version, calls `decide`, folds the events through
 `evolve`, and commits the new state with its events, requests and claims, conditional on the
-version it loaded. Nothing else writes a lifecycle. There is no `save(state)` beside it: a
-second method makes "call both" a sentence, and sentences are what get violated. A store that
+version it loaded; a conflict loads and decides again, up to a bound, inside the machinery.
+Nothing else writes a lifecycle, and there is no `save(state)`. A store that
 cannot write a stream with its outbox entries atomically is not a system of record for Tier 1
 and 2; it may hold derived data.
 
 ### Acceptance
 
 - `arch-0yc.1` Only the application reaches the store: driving adapters and `main()` hold use cases over the application, whose store is private (compile).
-
-## `arch-6phf` A version conflict shall be retried inside the machinery and never reach the domain
-verification: exempt
-verification-reason: no check is kept in the reference implementation
-
-The commit succeeds only if the stored version is the one loaded (compare-and-set). On a
-conflict the machinery loads and decides again, which is safe because `decide` is pure, up to a
-bound, then answers that the stream is contended. An adapter may serialise writers with a lock
-instead (SQLite's single writer, a row lock); the contract is the same.
 
 ## `arch-3q8` Records and reads shall go through methods named for the use case
 verification: exempt
@@ -68,9 +59,8 @@ verification-reason: no check is kept in the reference implementation
 
 A claim leases the entry in the same write that hands it out; a relay that dies leaves it to be
 claimed after the lease. Each claim counts an attempt, so an entry that kills its relay parks at
-the bound. A lease is not a lock: a slow consumer can run twice, which
-`arch-fif` allows for. Entries are claimed and marked done, never read by a cursor over ids: ids
-commit out of order, so a cursor skips an entry that commits late. Done entries are kept for a
+the bound. A slow consumer can run twice (`arch-fif`). Entries are claimed and marked done,
+never read by a cursor over ids: ids commit out of order, so a cursor skips an entry that commits late. Done entries are kept for a
 retention the composition root sets. A batch's size times the gateway's timeout stays under the
 lease, so no entry is claimed again while its batch runs.
 
@@ -135,9 +125,8 @@ external input is bounded: body size, page size, batch size.
 verification: exempt
 verification-reason: review only; purity is `arch-zhm`
 
-One span per request and per consumer step, with the stream id, the command and the outcome.
-Because `decide` is pure, log `(state, command) → outcome` around it and replay a failure from
-its inputs. Redact secrets through `Debug`.
+One span per request and per consumer step, with the stream id, the command and the outcome,
+logged around `decide`. Redact secrets through `Debug`.
 
 ## `arch-blp` Wire events shall be a separate, versioned published language
 verification: exempt

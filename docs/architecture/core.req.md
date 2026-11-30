@@ -5,11 +5,11 @@ prefix: arch
 # Core: tiers, crates and the domain
 
 For Rust business services: one deployable over whatever store fits the data (SQLite,
-Postgres, a document or key-value store; a warehouse or search index for derived data). Three
-principles: decisions are pure functions and effects happen at the edge; complexity is spent
-only where business rules live, so CRUD stays plain; a rule is enforced by the compiler first,
-a gate second, review last. Precedence: gate output, then these documents, then judgement; but a
-crate or port no force earns is cut whatever layout these documents name (`cm-xrl`).
+Postgres, a document or key-value store; a warehouse or search index for derived data). Decisions
+are pure and effects happen at the edge; complexity is spent only where business rules live; a
+rule is enforced by the compiler first, a gate second, review last. Precedence: gate output,
+then these documents, then judgement; but a crate or port no force earns is cut whatever layout
+these documents name (`cm-xrl`).
 
 ## `arch-z6nk` Each feature shall declare its tier, start at the lowest that fits, and be promoted only by its own commit
 verification: exempt
@@ -24,15 +24,7 @@ verification-reason: review only; no gate is built
 A spec without a tier is a question, never an assumption upward. A process with three sequential
 gateway calls that need compensation, or more than one deadline, goes to the operator as a
 durable-workflow question (`arch-0bz`). Promotion is a refactor commit
-with no behaviour change, before the feature commit. Most CRUD features stay at Tier 0.
-
-## `arch-eeyh` The stored state shall be the truth, and event sourcing shall be the operator's decision
-verification: exempt
-verification-reason: review only; no gate is built
-
-The next decision loads the stored state. Events go to the outbox to reach consumers, not to
-rebuild state. Audit history is not a reason for event sourcing; event sourcing, split
-read and write stores and a workflow engine are each the operator's decision (`arch-0bz`).
+with no behaviour change, before the feature commit.
 
 ## `arch-4xd` Each crate shall declare one role and one bounded context
 
@@ -97,8 +89,7 @@ verification-reason: review only; no gate is built
 Record, Lifecycle (`impl Lifecycle`), Command (`impl Command`), Query (a port method returning a
 view), Consumer (`impl Consumer`: an event to a command on another stream, or a derived
 row), Port and adapter. The machinery that runs them is fixed. Anything else (a
-service object holding state, a helper that writes) is reshaped into one of these: with a
-closed set, review is recognising a form.
+service object holding state, a helper that writes) is reshaped into one of these.
 
 ## `arch-zhm` The core shall do no I/O and run no async code
 
@@ -123,19 +114,11 @@ fact and carries what it decided, never the state after it.
 
 - `arch-5mh.1` A command returning anything but its lifecycle's step is a compile error (E0308).
 
-## `arch-bim` The evolve function shall be total
-verification: exempt
-verification-reason: enforced by `arch-j0k.1`
-
-An arm for every pair; an event that does not apply returns the state unchanged. Every (state,
-command) pair has a row in the spec's transition table: a new state or a named refusal.
-
 ## `arch-dohm` A value that must be unique shall be claimed in the write that takes it
 
 A unique value is a claim in the step, or a record created under that key. The store enforces
 it in the same atomic write (a unique index, a conditional put) and a held value comes back as
-the lifecycle's named refusal. A query before the write is a check and a write in two steps:
-the second caller passes the check before the first writes.
+the lifecycle's named refusal, never a query before the write.
 
 ### Acceptance
 
@@ -156,8 +139,7 @@ phantom-typed id, not a struct per entity. Money is integer minor units plus cur
 ## `arch-f5d` State that survives a crash or is observable shall be a record or a lifecycle
 
 Not a flag beside data, an `Arc<Mutex<Status>>`, or two durable writes in one `async fn` (that
-is a Tier 2 process). A per-request retry counter is not state. Forgettable state with
-unbounded keys (sessions, rate-limit windows) lives in a store of its own with expiry, owned by
+is a Tier 2 process). Forgettable state with unbounded keys (sessions, rate-limit windows) lives in a store of its own with expiry, owned by
 its adapter, never in process memory.
 
 ### Acceptance
@@ -166,7 +148,8 @@ its adapter, never in process memory.
 
 ## `arch-j0k` Every match inside the workspace shall be exhaustive
 
-No wildcard arm on a state, event, refusal or error; no `#[non_exhaustive]` on internal enums.
+No wildcard arm on a state, event, refusal or error; no `#[non_exhaustive]` on internal enums. So
+`evolve` is total: an event that does not apply returns the state unchanged.
 
 ### Acceptance
 

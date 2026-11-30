@@ -27,7 +27,7 @@ No `app` crate, no state `enum`, no events, no `handle` (`arch-3q8`).
 
 1. Operator first, in `features/<f>/domain`: the state, event and refusal enums, the command
    structs, the EARS clauses in each command's doc comment, the transition table (`arch-dn0`,
-   `arch-0d2`).
+   `arch-mqj`).
 2. Bodies: `impl Command`, `evolve`. No store crate: the store kit keeps the lifecycle.
 3. A unique value is a `Claim` in the step (`arch-dohm`), never a query first.
 4. `features/<f>/http`: the route builds the command (time and ids as fields), calls the use case
