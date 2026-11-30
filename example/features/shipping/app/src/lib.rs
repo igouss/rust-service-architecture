@@ -41,12 +41,14 @@ struct ShipWhenCharged<K> {
 }
 
 impl<K: Store> Consumer<Payment> for ShipWhenCharged<K> {
+    const NAME: &'static str = "ship-when-charged";
+
     async fn consume(&self, entry: EntryId, stream: &Id<Payment>, event: &PaymentEvent) -> Result<(), StoreError> {
         match event {
             PaymentEvent::Charged => {
                 let shipment: Id<Shipment> = shipment_of(stream);
                 self.application
-                    .handle(&shipment, Ship, Some(&Key::of(entry)))
+                    .handle(&shipment, Ship, Some(&Key::of(Self::NAME, entry)))
                     .await
                     .map(|_answer: Answer<ShipmentRefusal>| ())
             }

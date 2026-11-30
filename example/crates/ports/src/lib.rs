@@ -51,5 +51,6 @@ pub trait Gateway<R>: Send + Sync {
 }
 
 pub trait Consumer<S: Lifecycle>: Send + Sync {
+    const NAME: &'static str;
     fn consume(&self, entry: EntryId, stream: &Id<S>, event: &S::Event) -> impl Future<Output = Result<(), StoreError>> + Send;
 }

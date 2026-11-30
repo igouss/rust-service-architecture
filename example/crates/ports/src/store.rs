@@ -53,13 +53,14 @@ pub trait Store: Send + Sync {
     fn commit(&self, commit: RawCommit) -> impl Future<Output = Result<RawCommitted, StoreError>> + Send;
     fn claim(
         &self,
+        consumer: &'static str,
         lifecycle: &'static str,
         kind: EntryKind,
         limit: usize,
         now: Moment,
         until: Moment,
     ) -> impl Future<Output = Result<Vec<Entry>, StoreError>> + Send;
-    fn done(&self, entry: EntryId) -> impl Future<Output = Result<(), StoreError>> + Send;
-    fn failed(&self, entry: EntryId, again: Moment) -> impl Future<Output = Result<(), StoreError>> + Send;
-    fn park(&self, entry: EntryId, cause: &str) -> impl Future<Output = Result<(), StoreError>> + Send;
+    fn done(&self, entry: EntryId, consumer: &'static str) -> impl Future<Output = Result<(), StoreError>> + Send;
+    fn failed(&self, entry: EntryId, consumer: &'static str, again: Moment) -> impl Future<Output = Result<(), StoreError>> + Send;
+    fn park(&self, entry: EntryId, consumer: &'static str, cause: &str) -> impl Future<Output = Result<(), StoreError>> + Send;
 }

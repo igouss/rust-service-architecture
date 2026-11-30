@@ -28,11 +28,17 @@ CREATE TABLE IF NOT EXISTS entries (
     stream TEXT NOT NULL,
     kind TEXT NOT NULL,
     body TEXT NOT NULL,
-    attempts INTEGER NOT NULL DEFAULT 0,
-    not_before INTEGER NOT NULL DEFAULT 0,
-    done INTEGER NOT NULL DEFAULT 0,
-    parked_cause TEXT
+    not_before INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS deliveries (
+    entry INTEGER NOT NULL,
+    consumer TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    not_before INTEGER NOT NULL,
+    done INTEGER NOT NULL DEFAULT 0,
+    parked_cause TEXT,
+    PRIMARY KEY (entry, consumer)
+) WITHOUT ROWID;
 ";
 
 const BUSY: Duration = Duration::from_secs(5);
@@ -192,7 +198,15 @@ fn entry(row: &Row<'_>) -> Result<Entry, StoreError> {
     })
 }
 
-fn claimed(connection: &mut Connection, lifecycle: &str, kind: EntryKind, limit: usize, now: Moment, until: Moment) -> Result<Vec<Entry>, StoreError> {
+fn claimed(
+    connection: &mut Connection,
+    consumer: &str,
+    lifecycle: &str,
+    kind: EntryKind,
+    limit: usize,
+    now: Moment,
+    until: Moment,
+) -> Result<Vec<Entry>, StoreError> {
     let limit: i64 = i64::try_from(limit).unwrap_or(i64::MAX);
     let now: i64 = stored("now", now.get())?;
     let until: i64 = stored("until", until.get())?;
@@ -201,21 +215,28 @@ fn claimed(connection: &mut Connection, lifecycle: &str, kind: EntryKind, limit:
     {
         let mut statement: rusqlite::CachedStatement<'_> = transaction
             .prepare_cached(
-                "SELECT id, stream, body, attempts FROM entries
-                 WHERE lifecycle = ?1 AND kind = ?2 AND done = 0 AND parked_cause IS NULL AND not_before <= ?3
-                 ORDER BY id LIMIT ?4",
+                "SELECT e.id, e.stream, e.body, COALESCE(d.attempts, 0) FROM entries e
+                 LEFT JOIN deliveries d ON d.entry = e.id AND d.consumer = ?5
+                 WHERE e.lifecycle = ?1 AND e.kind = ?2 AND e.not_before <= ?3
+                   AND (d.entry IS NULL OR (d.done = 0 AND d.parked_cause IS NULL AND d.not_before <= ?3))
+                 ORDER BY e.id LIMIT ?4",
             )
             .map_err(unavailable)?;
-        let mut rows: rusqlite::Rows<'_> = statement.query(params![lifecycle, kind_name(kind), now, limit]).map_err(unavailable)?;
+        let mut rows: rusqlite::Rows<'_> = statement
+            .query(params![lifecycle, kind_name(kind), now, limit, consumer])
+            .map_err(unavailable)?;
         while let Some(row) = rows.next().map_err(unavailable)? {
             entries.push(entry(row)?);
         }
     }
     for leased in &entries {
         transaction
-            .prepare_cached("UPDATE entries SET not_before = ?2 WHERE id = ?1")
+            .prepare_cached(
+                "INSERT INTO deliveries (entry, consumer, not_before) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (entry, consumer) DO UPDATE SET not_before = excluded.not_before",
+            )
             .map_err(unavailable)?
-            .execute(params![stored("entry", leased.id.get())?, until])
+            .execute(params![stored("entry", leased.id.get())?, consumer, until])
             .map_err(unavailable)?;
     }
     transaction.commit().map_err(unavailable)?;
@@ -246,34 +267,54 @@ impl Store for Sqlite {
         self.store(move |connection: &mut Connection| committed(connection, &commit)).await
     }
 
-    async fn claim(&self, lifecycle: &'static str, kind: EntryKind, limit: usize, now: Moment, until: Moment) -> Result<Vec<Entry>, StoreError> {
-        self.store(move |connection: &mut Connection| claimed(connection, lifecycle, kind, limit, now, until))
+    async fn claim(
+        &self,
+        consumer: &'static str,
+        lifecycle: &'static str,
+        kind: EntryKind,
+        limit: usize,
+        now: Moment,
+        until: Moment,
+    ) -> Result<Vec<Entry>, StoreError> {
+        self.store(move |connection: &mut Connection| claimed(connection, consumer, lifecycle, kind, limit, now, until))
             .await
     }
 
-    async fn done(&self, entry: EntryId) -> Result<(), StoreError> {
+    async fn done(&self, entry: EntryId, consumer: &'static str) -> Result<(), StoreError> {
         let id: i64 = stored("entry", entry.get())?;
-        self.store(move |connection: &mut Connection| marked(connection, "UPDATE entries SET done = 1 WHERE id = ?1", params![id]))
-            .await
-    }
-
-    async fn failed(&self, entry: EntryId, again: Moment) -> Result<(), StoreError> {
-        let id: i64 = stored("entry", entry.get())?;
-        let again: i64 = stored("again", again.get())?;
         self.store(move |connection: &mut Connection| {
             marked(
                 connection,
-                "UPDATE entries SET attempts = attempts + 1, not_before = ?2 WHERE id = ?1",
-                params![id, again],
+                "UPDATE deliveries SET done = 1 WHERE entry = ?1 AND consumer = ?2",
+                params![id, consumer],
             )
         })
         .await
     }
 
-    async fn park(&self, entry: EntryId, cause: &str) -> Result<(), StoreError> {
+    async fn failed(&self, entry: EntryId, consumer: &'static str, again: Moment) -> Result<(), StoreError> {
+        let id: i64 = stored("entry", entry.get())?;
+        let again: i64 = stored("again", again.get())?;
+        self.store(move |connection: &mut Connection| {
+            marked(
+                connection,
+                "UPDATE deliveries SET attempts = attempts + 1, not_before = ?3 WHERE entry = ?1 AND consumer = ?2",
+                params![id, consumer, again],
+            )
+        })
+        .await
+    }
+
+    async fn park(&self, entry: EntryId, consumer: &'static str, cause: &str) -> Result<(), StoreError> {
         let id: i64 = stored("entry", entry.get())?;
         let cause: String = cause.to_string();
-        self.store(move |connection: &mut Connection| marked(connection, "UPDATE entries SET parked_cause = ?2 WHERE id = ?1", params![id, cause]))
-            .await
+        self.store(move |connection: &mut Connection| {
+            marked(
+                connection,
+                "UPDATE deliveries SET parked_cause = ?3 WHERE entry = ?1 AND consumer = ?2",
+                params![id, consumer, cause],
+            )
+        })
+        .await
     }
 }

@@ -10,6 +10,7 @@ use stored::Committed;
 mod stored;
 
 pub const ATTEMPTS: u32 = 8;
+const RELAY: &str = "relay";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Answer<J> {
@@ -29,8 +30,8 @@ impl Key {
         &self.0
     }
 
-    pub fn of(entry: EntryId) -> Key {
-        Key(format!("entry-{}", entry.get()))
+    pub fn of(consumer: &str, entry: EntryId) -> Key {
+        Key(format!("entry-{consumer}-{}", entry.get()))
     }
 }
 
@@ -130,13 +131,13 @@ impl<K: Store> Application<K> {
     {
         let store: &K = self.store.as_ref();
         let name: &'static str = <C::Reads as Lifecycle>::NAME;
-        let claimed: Vec<Entry> = store.claim(name, EntryKind::Request, limit, now, retry.until(now)).await?;
+        let claimed: Vec<Entry> = store.claim(RELAY, name, EntryKind::Request, limit, now, retry.until(now)).await?;
         let mut performed: usize = 0;
         for entry in claimed {
             let request: <C::Reads as Lifecycle>::Request = match stored::decoded(name, &entry.body) {
                 Ok(request) => request,
                 Err(error) => {
-                    store.park(entry.id, &format!("{error:?}")).await?;
+                    store.park(entry.id, RELAY, &format!("{error:?}")).await?;
                     continue;
                 }
             };
@@ -145,21 +146,21 @@ impl<K: Store> Application<K> {
             match gateway.perform(entry.id, &entry.stream, &request).await {
                 Ok(reply) => match self.settle(&id, C::from(reply), entry.id).await {
                     Ok(()) => {
-                        store.done(entry.id).await?;
+                        store.done(entry.id, RELAY).await?;
                         performed += 1;
                     }
                     Err(down @ StoreError::Unavailable { .. }) => return Err(down),
                     Err(error @ (StoreError::Corrupt { .. } | StoreError::Unencodable { .. } | StoreError::Contended { .. })) => {
-                        store.park(entry.id, &format!("{error:?}")).await?
+                        store.park(entry.id, RELAY, &format!("{error:?}")).await?
                     }
                 },
-                Err(GatewayError::Unavailable { .. }) if failures < retry.attempts.get() => store.failed(entry.id, retry.again(now, failures)).await?,
+                Err(GatewayError::Unavailable { .. }) if failures < retry.attempts.get() => store.failed(entry.id, RELAY, retry.again(now, failures)).await?,
                 Err(GatewayError::Unavailable { cause } | GatewayError::Rejected { cause }) => {
                     match self.settle(&id, C::from(Undelivered { request }), entry.id).await {
-                        Ok(()) => store.park(entry.id, &cause).await?,
+                        Ok(()) => store.park(entry.id, RELAY, &cause).await?,
                         Err(down @ StoreError::Unavailable { .. }) => return Err(down),
                         Err(error @ (StoreError::Corrupt { .. } | StoreError::Unencodable { .. } | StoreError::Contended { .. })) => {
-                            store.park(entry.id, &format!("{cause}: {error:?}")).await?
+                            store.park(entry.id, RELAY, &format!("{cause}: {error:?}")).await?
                         }
                     }
                 }
@@ -169,34 +170,34 @@ impl<K: Store> Application<K> {
     }
 
     async fn settle<C: Command + Clone>(&self, id: &Id<C::Reads>, command: C, entry: EntryId) -> Result<(), StoreError> {
-        self.handle(id, command, Some(&Key::of(entry)))
+        self.handle(id, command, Some(&Key::of(RELAY, entry)))
             .await
             .map(|_answer: Answer<<C::Reads as Lifecycle>::Refusal>| ())
     }
 
     pub async fn consume<S: Lifecycle, F: Consumer<S>>(&self, consumer: &F, limit: usize, retry: &Retry, now: Moment) -> Result<usize, StoreError> {
         let store: &K = self.store.as_ref();
-        let claimed: Vec<Entry> = store.claim(S::NAME, EntryKind::Event, limit, now, retry.until(now)).await?;
+        let claimed: Vec<Entry> = store.claim(F::NAME, S::NAME, EntryKind::Event, limit, now, retry.until(now)).await?;
         let mut consumed: usize = 0;
         for entry in claimed {
             let event: S::Event = match stored::decoded(S::NAME, &entry.body) {
                 Ok(event) => event,
                 Err(error) => {
-                    store.park(entry.id, &format!("{error:?}")).await?;
+                    store.park(entry.id, F::NAME, &format!("{error:?}")).await?;
                     continue;
                 }
             };
             let id: Id<S> = Id::new(entry.stream.clone());
             match consumer.consume(entry.id, &id, &event).await {
                 Ok(()) => {
-                    store.done(entry.id).await?;
+                    store.done(entry.id, F::NAME).await?;
                     consumed += 1;
                 }
                 Err(StoreError::Unavailable { .. }) if entry.attempts.saturating_add(1) < retry.attempts.get() => {
-                    store.failed(entry.id, retry.again(now, entry.attempts.saturating_add(1))).await?
+                    store.failed(entry.id, F::NAME, retry.again(now, entry.attempts.saturating_add(1))).await?
                 }
                 Err(error @ (StoreError::Unavailable { .. } | StoreError::Corrupt { .. } | StoreError::Unencodable { .. } | StoreError::Contended { .. })) => {
-                    store.park(entry.id, &format!("{error:?}")).await?
+                    store.park(entry.id, F::NAME, &format!("{error:?}")).await?
                 }
             }
         }
