@@ -18,6 +18,7 @@ pub enum EntryKind {
 pub struct NewEntry {
     pub kind: EntryKind,
     pub body: String,
+    pub not_before: Moment,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

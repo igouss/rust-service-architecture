@@ -45,7 +45,9 @@ straight from the store in its own language (SQL, a key lookup), never through `
 Requests and events are written to the outbox in the commit; requests go to gateways and events
 to consumers, both registered in `main()`. External calls happen only there, never between load and
 commit. Another stream changes only through a consumer that submits a command to it, so every
-unit of work touches one stream. Delivery is at least once.
+unit of work touches one stream. Delivery is at least once. A deferred request in a step is
+performed no earlier than its `Moment`, so a lifecycle asks to be told later; the command a reply
+becomes carries when it arrived (`Arrived`, `Undelivered`), from the clock `main()` gives the relay.
 
 ## `arch-fif` Every consumer shall be idempotent on the entry's id
 

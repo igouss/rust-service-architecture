@@ -2,7 +2,7 @@ use std::fmt::Debug;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
-use domain::{Command, Consumer, Id, Lifecycle, StepOf, Target, Undelivered};
+use domain::{Arrived, Command, Consumer, Id, Lifecycle, StepOf, Target, Undelivered};
 use ports::store::{Entry, EntryKind, Store};
 use ports::{EntryId, Gateway, GatewayError, Moment, StoreError, Version};
 
@@ -63,11 +63,11 @@ pub struct Retry {
 impl Retry {
     pub fn again(&self, now: Moment, failures: u32) -> Moment {
         let doubled: u64 = self.first.saturating_mul(1u64.checked_shl(failures.saturating_sub(1)).unwrap_or(u64::MAX));
-        Moment::new(now.get().saturating_add(doubled.min(self.longest)))
+        Moment(now.0.saturating_add(doubled.min(self.longest)))
     }
 
     pub fn until(&self, now: Moment) -> Moment {
-        Moment::new(now.get().saturating_add(self.lease))
+        Moment(now.0.saturating_add(self.lease))
     }
 }
 
@@ -125,14 +125,15 @@ impl<K: Store> Application<K> {
         })
     }
 
-    pub async fn relay<C, G>(&self, gateway: &G, limit: usize, retry: &Retry, now: Moment) -> Result<usize, StoreError>
+    pub async fn relay<C, G>(&self, gateway: &G, limit: usize, retry: &Retry, clock: fn() -> Moment) -> Result<usize, StoreError>
     where
-        C: Command + Clone + From<G::Reply> + From<Undelivered<<C::Reads as Lifecycle>::Request>>,
+        C: Command + Clone + From<Arrived<G::Reply>> + From<Undelivered<<C::Reads as Lifecycle>::Request>>,
         G: Gateway<<C::Reads as Lifecycle>::Request>,
         <C::Reads as Lifecycle>::Refusal: Debug,
     {
         let store: &K = self.store.as_ref();
         let name: &'static str = <C::Reads as Lifecycle>::NAME;
+        let now: Moment = clock();
         let claimed: Vec<Entry> = store.claim(RELAY, name, EntryKind::Request, limit, now, retry.until(now)).await?;
         let mut performed: usize = 0;
         for entry in claimed {
@@ -149,13 +150,13 @@ impl<K: Store> Application<K> {
                 None => gateway.perform(entry.id, &entry.stream, &request).await,
             };
             let parked: Option<String> = match replied {
-                Ok(reply) => self.submit(&id, C::from(reply), RELAY, entry.id).await?,
+                Ok(reply) => self.submit(&id, C::from(Arrived { reply, at: clock() }), RELAY, entry.id).await?,
                 Err(GatewayError::Unavailable { .. }) if entry.attempts < retry.attempts.get() => {
                     store.failed(entry.id, RELAY, retry.again(now, entry.attempts)).await?;
                     continue;
                 }
                 Err(GatewayError::Unavailable { cause } | GatewayError::Rejected { cause }) => {
-                    match self.submit(&id, C::from(Undelivered { request }), RELAY, entry.id).await? {
+                    match self.submit(&id, C::from(Undelivered { request, at: clock() }), RELAY, entry.id).await? {
                         Some(also) => Some(format!("{cause}: {also}")),
                         None => Some(cause),
                     }

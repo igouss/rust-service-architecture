@@ -8,6 +8,9 @@ pub use id::Id;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Never {}
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct Moment(pub u64);
+
 pub trait Lifecycle: Sized + Serialize + DeserializeOwned {
     const NAME: &'static str;
     type Event: Serialize + DeserializeOwned;
@@ -28,6 +31,7 @@ pub struct Claim<J> {
 pub struct Step<E, R, J> {
     pub events: Vec<E>,
     pub requests: Vec<R>,
+    pub deferred: Vec<(Moment, R)>,
     pub claims: Vec<Claim<J>>,
 }
 
@@ -36,6 +40,7 @@ impl<E, R, J> Step<E, R, J> {
         Step {
             events,
             requests: Vec::new(),
+            deferred: Vec::new(),
             claims: Vec::new(),
         }
     }
@@ -60,4 +65,11 @@ pub trait Consumer {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Undelivered<R> {
     pub request: R,
+    pub at: Moment,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Arrived<T> {
+    pub reply: T,
+    pub at: Moment,
 }

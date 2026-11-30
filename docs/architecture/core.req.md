@@ -71,7 +71,7 @@ A feature is added, changed and deleted on its own, so it is one directory; the 
 feature share their technology's machinery, so that machinery is one crate per technology.
 
 `crates/` holds the shared machinery, one crate each: `domain` (`Lifecycle`, `Command`,
-`Consumer`, `Step`, `Claim`, `Id`), `ports` (the store and gateway ports), `app` (the application: commit, retry,
+`Consumer`, `Step`, `Claim`, `Id`, `Moment`), `ports` (the store and gateway ports), `app` (the application: commit, retry,
 idempotency, relay), a kit per edge technology (`http-kit`: the router, the one error mapping,
 `Idempotency-Key`; a store kit: the connection, the transaction, the generic store) and
 `server`, whose `main()` wires every feature into generics by hand: no DI container, no

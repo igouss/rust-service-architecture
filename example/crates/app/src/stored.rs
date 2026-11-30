@@ -1,4 +1,4 @@
-use domain::{Claim, Id, Lifecycle, StepOf};
+use domain::{Claim, Id, Lifecycle, Moment, StepOf};
 use ports::store::{EntryKind, NewEntry, RawCommit, RawCommitted, Store};
 use ports::{StoreError, Version};
 use serde::de::DeserializeOwned;
@@ -42,18 +42,15 @@ pub async fn commit<S: Lifecycle, K: Store>(
     step: StepOf<S>,
     key: Option<&Key>,
 ) -> Result<Committed<S::Refusal>, StoreError> {
-    let mut entries: Vec<NewEntry> = Vec::with_capacity(step.events.len() + step.requests.len());
+    let mut entries: Vec<NewEntry> = Vec::with_capacity(step.events.len() + step.requests.len() + step.deferred.len());
     for event in &step.events {
-        entries.push(NewEntry {
-            kind: EntryKind::Event,
-            body: encoded(S::NAME, event)?,
-        });
+        entries.push(entry(EntryKind::Event, encoded(S::NAME, event)?, Moment(0)));
     }
     for request in &step.requests {
-        entries.push(NewEntry {
-            kind: EntryKind::Request,
-            body: encoded(S::NAME, request)?,
-        });
+        entries.push(entry(EntryKind::Request, encoded(S::NAME, request)?, Moment(0)));
+    }
+    for (not_before, request) in &step.deferred {
+        entries.push(entry(EntryKind::Request, encoded(S::NAME, request)?, *not_before));
     }
     let mut claims: Vec<Claim<S::Refusal>> = step.claims;
     let raw: RawCommit = RawCommit {
@@ -75,6 +72,10 @@ pub async fn commit<S: Lifecycle, K: Store>(
             cause: format!("the store named claim {index} of {}", claims.len()),
         }),
     }
+}
+
+fn entry(kind: EntryKind, body: String, not_before: Moment) -> NewEntry {
+    NewEntry { kind, body, not_before }
 }
 
 fn encoded<T: Serialize>(what: &str, value: &T) -> Result<String, StoreError> {

@@ -28,9 +28,9 @@ const RETRY: Retry = Retry {
     lease: 10_000,
 };
 
-fn moment(at: SystemTime) -> Moment {
-    let since: Duration = at.duration_since(UNIX_EPOCH).unwrap_or(Duration::ZERO);
-    Moment::new(u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
+fn now() -> Moment {
+    let since: Duration = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or(Duration::ZERO);
+    Moment(u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
 }
 
 struct AlwaysCharged;
@@ -47,11 +47,10 @@ async fn passes<K: Store>(payments: payments_app::UseCase<K>, shipping: shipping
     let _stop_when_ended: DropGuard = stop.clone().drop_guard();
     let gateway: AlwaysCharged = AlwaysCharged;
     loop {
-        let now: Moment = moment(SystemTime::now());
         if let Err(error) = payments.relay_charges(&gateway, BATCH, &RETRY, now).await {
             tracing::error!(?error, "the relay could not reach the store");
         }
-        if let Err(error) = shipping.ship_charged(BATCH, &RETRY, now).await {
+        if let Err(error) = shipping.ship_charged(BATCH, &RETRY, now()).await {
             tracing::error!(?error, "the consumer could not reach the store");
         }
         tokio::select! {

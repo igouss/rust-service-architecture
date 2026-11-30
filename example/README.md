@@ -24,7 +24,7 @@ named `<f>-<directory>`.
 
 | Crate | Role | Holds |
 |---|---|---|
-| `crates/domain` | domain | `Lifecycle`, `Command`, `Consumer`, `Step`, `Claim`, `Id`; no I/O, no async, `serde` only |
+| `crates/domain` | domain | `Lifecycle`, `Command`, `Consumer`, `Step`, `Claim`, `Id`, `Moment`; no I/O, no async, `serde` only |
 | `crates/ports` | port and adapter | the store and gateway traits, `StoreError` |
 | `crates/app` | use case | `Application`, the only holder of the store: `handle` (load, decide, commit, retry on conflict), `load`, `relay`, `consume` |
 | `crates/http-kit` | driving kit | the router layers, the one error-to-status mapping, `Idempotency-Key` |

@@ -2,7 +2,7 @@ use std::num::NonZeroU64;
 
 use serde::{Deserialize, Serialize};
 
-use domain::{Command, Lifecycle, Step, StepOf, Undelivered};
+use domain::{Arrived, Command, Lifecycle, Step, StepOf, Undelivered};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Amount(NonZeroU64);
@@ -75,6 +75,7 @@ impl Command for Charge {
             Payment::Absent => Ok(Step {
                 events: vec![PaymentEvent::ChargeRequested { amount: self.amount }],
                 requests: vec![PaymentRequest::Charge { amount: self.amount }],
+                deferred: Vec::new(),
                 claims: Vec::new(),
             }),
             Payment::Charging { .. } | Payment::Charged { .. } | Payment::Failed { .. } => Err(PaymentRefusal::AlreadyRequested),
@@ -94,9 +95,9 @@ pub enum Settle {
     Failed,
 }
 
-impl From<ChargeReply> for Settle {
-    fn from(reply: ChargeReply) -> Settle {
-        match reply {
+impl From<Arrived<ChargeReply>> for Settle {
+    fn from(arrived: Arrived<ChargeReply>) -> Settle {
+        match arrived.reply {
             ChargeReply::Charged => Settle::Charged,
             ChargeReply::Declined => Settle::Failed,
         }

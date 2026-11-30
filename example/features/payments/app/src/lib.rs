@@ -36,8 +36,8 @@ impl<K: Store> UseCase<K> {
         gateway: &G,
         limit: usize,
         retry: &Retry,
-        now: Moment,
+        clock: fn() -> Moment,
     ) -> Result<usize, StoreError> {
-        self.application.relay::<Settle, G>(gateway, limit, retry, now).await
+        self.application.relay::<Settle, G>(gateway, limit, retry, clock).await
     }
 }

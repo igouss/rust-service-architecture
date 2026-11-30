@@ -104,6 +104,7 @@ impl Command for AddTask {
                 }],
                 events: vec![TaskEvent::Added { title: self.title }],
                 requests: Vec::new(),
+                deferred: Vec::new(),
             }),
             Task::Open { .. } | Task::Done { .. } => Err(TaskRefusal::AlreadyExists),
         }

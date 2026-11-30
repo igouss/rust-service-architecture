@@ -177,11 +177,17 @@ fn committed(connection: &mut Connection, commit: &RawCommit) -> Result<RawCommi
         .execute(params![commit.lifecycle, commit.stream, next_stored, commit.state])
         .map_err(unavailable)?;
     for entry in &commit.entries {
-        let NewEntry { kind, body }: &NewEntry = entry;
+        let NewEntry { kind, body, not_before }: &NewEntry = entry;
         transaction
-            .prepare_cached("INSERT INTO entries (lifecycle, stream, kind, body) VALUES (?1, ?2, ?3, ?4)")
+            .prepare_cached("INSERT INTO entries (lifecycle, stream, kind, body, not_before) VALUES (?1, ?2, ?3, ?4, ?5)")
             .map_err(unavailable)?
-            .execute(params![commit.lifecycle, commit.stream, kind_name(*kind), body])
+            .execute(params![
+                commit.lifecycle,
+                commit.stream,
+                kind_name(*kind),
+                body,
+                stored("not_before", not_before.0)?
+            ])
             .map_err(unavailable)?;
     }
     transaction.commit().map_err(unavailable)?;
@@ -208,8 +214,8 @@ fn claimed(
     until: Moment,
 ) -> Result<Vec<Entry>, StoreError> {
     let limit: i64 = i64::try_from(limit).unwrap_or(i64::MAX);
-    let now: i64 = stored("now", now.get())?;
-    let until: i64 = stored("until", until.get())?;
+    let now: i64 = stored("now", now.0)?;
+    let until: i64 = stored("until", until.0)?;
     let transaction: Transaction<'_> = immediate(connection)?;
     let mut entries: Vec<Entry> = Vec::new();
     {
@@ -294,7 +300,7 @@ impl Store for Sqlite {
 
     async fn failed(&self, entry: EntryId, consumer: &'static str, again: Moment) -> Result<(), StoreError> {
         let id: i64 = stored("entry", entry.get())?;
-        let again: i64 = stored("again", again.get())?;
+        let again: i64 = stored("again", again.0)?;
         self.store(move |connection: &mut Connection| {
             marked(
                 connection,

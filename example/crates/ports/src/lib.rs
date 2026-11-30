@@ -1,5 +1,7 @@
 use std::future::Future;
 
+pub use domain::Moment;
+
 pub mod store;
 
 macro_rules! ordinal {
@@ -27,7 +29,6 @@ macro_rules! ordinal {
 
 ordinal!(Version);
 ordinal!(EntryId);
-ordinal!(Moment);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StoreError {
