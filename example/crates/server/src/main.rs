@@ -81,7 +81,7 @@ async fn served() -> Result<(), String> {
         .map_err(|error: std::io::Error| format!("cannot listen on {LISTEN}: {error}"))?;
     let routes: Router = http_kit::service(
         Router::new()
-            .merge(contacts_http::routes(contacts_app::UseCase::new(contacts)))
+            .merge(contacts_http::routes(contacts))
             .merge(tasks_http::routes(tasks_app::UseCase::new(application)))
             .merge(payments_http::routes(payments.clone()))
             .merge(shipping_http::routes(shipping.clone())),

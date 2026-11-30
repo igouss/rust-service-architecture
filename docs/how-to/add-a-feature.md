@@ -17,13 +17,11 @@ behaviour change.
    the view types they return. A create is conditional on absence; a change carries the version read.
 3. `features/<f>/<store>`: implement them natively over the store kit's transaction, with any
    unique index the record needs.
-4. `features/<f>/app`: the feature's use-case type over the application, a method for each,
-   calling the port (`arch-3q8`).
-5. `features/<f>/http`: parse, call the use case, answer through `http-kit`'s error mapping
+4. `features/<f>/http`: parse, call the port, answer through `http-kit`'s error mapping
    (`arch-1q6`). Updates take `If-Match`.
-6. `server`: wire the store crate, the use case and the routes in `main()`.
+5. `server`: wire the store crate and the routes in `main()`.
 
-No state `enum`, no events, no `handle`.
+No `app` crate, no state `enum`, no events, no `handle` (`arch-3q8`).
 
 ## 3. Tier 1: a lifecycle
 

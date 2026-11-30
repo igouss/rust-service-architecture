@@ -10,7 +10,6 @@ context = "example"
 [dependencies]
 app = { path = "../app" }
 axum = { workspace = true }
-contacts-app = { path = "../../features/contacts/app" }
 contacts-http = { path = "../../features/contacts/http" }
 contacts-sqlite = { path = "../../features/contacts/sqlite" }
 http-kit = { path = "../http-kit" }

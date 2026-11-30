@@ -101,15 +101,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
-name = "contacts-app"
-version = "0.0.0"
-dependencies = [
- "contacts-domain",
- "contacts-ports",
- "ports",
-]
-
-[[package]]
 name = "contacts-domain"
 version = "0.0.0"
 dependencies = [
@@ -121,7 +112,6 @@ name = "contacts-http"
 version = "0.0.0"
 dependencies = [
  "axum",
- "contacts-app",
  "contacts-domain",
  "contacts-ports",
  "http-kit",
@@ -576,7 +566,6 @@ version = "0.0.0"
 dependencies = [
  "app",
  "axum",
- "contacts-app",
  "contacts-http",
  "contacts-sqlite",
  "http-kit",

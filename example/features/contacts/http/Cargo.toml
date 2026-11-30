@@ -9,7 +9,6 @@ context = "example"
 
 [dependencies]
 axum = { workspace = true, features = ["json"] }
-contacts-app = { path = "../app" }
 contacts-domain = { path = "../domain" }
 contacts-ports = { path = "../ports" }
 http-kit = { path = "../../../crates/http-kit" }

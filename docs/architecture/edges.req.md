@@ -6,7 +6,7 @@ prefix: arch
 
 Ports are traits in the shared `ports` and each feature's `ports`; adapters implement them; the
 shared `app` holds the machinery that runs lifecycles. A driving adapter holds a feature's use
-case, never a port. The port says what must hold; how a store achieves it is the adapter's.
+case, or at Tier 0 the feature's port, never the store. The port says what must hold; how a store achieves it is the adapter's.
 
 ## `arch-0yc` A command shall change one stream in one atomic write
 
@@ -30,12 +30,14 @@ conflict the machinery loads and decides again, which is safe because `decide` i
 bound, then answers that the stream is contended. An adapter may serialise writers with a lock
 instead (SQLite's single writer, a row lock); the contract is the same.
 
-## `arch-3q8` Tier 0 records and all reads shall go through methods of the feature's use case
+## `arch-3q8` Records and reads shall go through methods named for the use case
 verification: exempt
 verification-reason: review only; no gate is built
 
-A feature's `app` crate holds its use-case type over the application (a crate adds methods only
-to its own types), with methods named for the use case: `create_customer`, `rename_customer`, `customers_by_region`; no `Repository<T>`. A create under
+Methods are named for the use case: `create_customer`, `rename_customer`, `customers_by_region`;
+no `Repository<T>`. At Tier 0 they are the feature's port, held by its driving adapter, with no
+`app` crate; from Tier 1 a feature's `app` holds its use-case type over the application (a crate
+adds methods only to its own types). A create under
 a caller-chosen id is conditional on absence; a change carries the version the caller read and
 fails as a conflict otherwise (`If-Match`, 412). A query returns a view type from the feature's `ports`, read
 straight from the store in its own language (SQL, a key lookup), never through `decide`.

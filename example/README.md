@@ -6,7 +6,7 @@ and the rules disagree, the rules win.
 
 | Tier | Feature | What it shows |
 |---|---|---|
-| 0 Record | `contacts` | port methods named for the use case, a create under a caller-chosen id, a unique email |
+| 0 Record | `contacts` | port methods named for the use case and held by the routes, a create under a caller-chosen id, a unique email |
 | 1 Lifecycle | `tasks` | a state `enum`, a pure `decide` and `evolve`, one atomic commit, a unique title claim, an idempotency key |
 | 2 Process | `payments` → `shipping` | a request performed by a gateway through the outbox, its reply as a command, an event consumer changing another stream |
 
@@ -32,7 +32,7 @@ named `<f>-<directory>`.
 | `crates/server` | composition root | wiring every feature, the relay loop, graceful shutdown |
 | `features/<f>/domain` | domain | the feature's records, lifecycles, commands, consumers, refined types |
 | `features/<f>/ports` | port and adapter | the feature's own port and view types (Tier 0) |
-| `features/<f>/app` | use case | `UseCase`, the feature's methods named for the use case, running its consumers |
+| `features/<f>/app` | use case | from Tier 1: `UseCase`, the feature's methods named for the use case, running its consumers |
 | `features/<f>/http` | driving adapter | the feature's routes and DTOs |
 | `features/<f>/sqlite` | driven adapter | the feature's own tables and port implementation (Tier 0) |
 

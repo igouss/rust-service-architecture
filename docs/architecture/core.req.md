@@ -79,7 +79,7 @@ registry.
 
 `features/<f>/` holds one crate per role the feature uses, in a directory named for the role or
 the technology, with the package named `<f>-<directory>`: `domain`, `ports`, `app`, `http`, a
-store. A lifecycle has no store crate; the store kit keeps it. Deleting `features/<f>/` and its
+store. A record has no `app` crate and a lifecycle no store crate (`arch-3q8`). Deleting `features/<f>/` and its
 lines in `main()` deletes the feature. `infra` when two driven kits share glue, `wire` on a consumer
 outside the process. No `utils` or `common`.
 
