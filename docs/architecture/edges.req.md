@@ -51,7 +51,7 @@ on the target stream happens once.
 
 ### Acceptance
 
-- `arch-fif.1` A `consume` returning anything but a target and a command is a compile error (E0053), and a `domain` crate cannot name `handle` (E0432).
+- `arch-fif.1` A `consume` returning anything but a target and a command is a compile error (E0053), and a feature crate cannot build the entry's key: `Key::of` is private (E0624).
 
 ## `arch-1do9` A claimed outbox entry shall be handed to no other claim until its lease ends
 verification: exempt
