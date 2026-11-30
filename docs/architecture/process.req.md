@@ -70,7 +70,9 @@ account is `Active`, when `Close` is decided, `decide` shall emit `Closed`."
 verification: exempt
 verification-reason: review only; no gate is built
 
-One case per test, with no `if`, `match`, loop, `&&` or `||` in its body.
+One case per test: no `if`, `match` or loop in its body, and no `&&` or `||` inside an
+assertion, so a failure names the one case and the one condition that broke. A table of cases
+is one test per row, never a loop over the rows.
 
 ## `arch-049` A commit message shall be a Scoped Commit
 verification: exempt
