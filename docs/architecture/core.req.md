@@ -29,7 +29,7 @@ with no behaviour change, before the feature commit.
 ## `arch-4xd` Each crate shall declare one role and one bounded context
 
 `[package.metadata.hex-arch]` `role` and `context`, in `hex-lint`'s vocabulary (`kernel`,
-`domain`, `port-and-adapter`, `usecase`, `driving-kit`, `driven-kit`, `driving-adapter`,
+`domain`, `port`, `usecase`, `driving-kit`, `driven-kit`, `driving-adapter`,
 `driven-adapter`, `infra`, `composition-root`). The machinery in `crates/` is context
 `"shared"`; a feature's crates and `server` take the service's bounded context. `kernel` holds
 types two contexts share (`arch-yr1`).
@@ -40,12 +40,14 @@ types two contexts share (`arch-yr1`).
 
 ## `arch-jxh` Every dependency edge shall conform to the role matrix
 
-Inward only, the same in every feature: `ports` → `domain`; `app` → `domain`, `ports`; a driving
-kit → `domain`, `ports`, `app`; a driven kit → `domain`, `ports`, `infra`; an adapter → `domain`,
-`ports` and its side's kit (driving also `app`, driven also `infra`); `main` → all; every role →
-`kernel`. A crate may also use another crate of its own role, so a feature's `domain` uses the
-shared `domain` and another feature's, and a feature's `app` the shared `app`. Adapters are
-leaves: nothing but `main` depends on an adapter, and no `domain`, `ports` or `app` crate on a
+Stated in `arch-4xd`'s roles; `arch-izj` maps each directory to its role. Inward only, the same
+in every feature: `port` → `domain`; `usecase` → `domain`, `port`; `driving-kit` → `domain`,
+`port`, `usecase`; `driven-kit` → `domain`, `port`, `infra`; an adapter → `domain`, `port` and
+its side's kit (`driving-adapter` also `usecase`, `driven-adapter` also `infra`);
+`composition-root` → all; every role but `infra` → `kernel`. A crate that is not an adapter may
+also use another crate of its own role, so a feature's `domain` crate uses the shared one and
+another feature's, and a feature's `usecase` crate the shared one. Adapters are leaves: nothing
+but the `composition-root` depends on an adapter, and no `domain`, `port` or `usecase` crate on a
 kit. `hex-lint --capabilities` is authoritative; dev-dependencies are exempt.
 
 ### Acceptance
@@ -78,9 +80,23 @@ store. A record has no `app` crate and a lifecycle no store crate (`arch-3q8`). 
 lines in `main()` deletes the feature. `infra` when two driven kits share glue, `wire` on a consumer
 outside the process. No `utils` or `common`.
 
+A directory names the crate; its role is the one this table gives, in `crates/` and
+`features/<f>/` alike:
+
+| Directory | Role |
+|---|---|
+| `domain` | `domain` |
+| `ports` | `port` |
+| `app` | `usecase` |
+| `http-kit` | `driving-kit` |
+| a store kit (`sqlite-kit`) | `driven-kit` |
+| `http` | `driving-adapter` |
+| a store (`sqlite`) | `driven-adapter` |
+| `server` | `composition-root` |
+
 ### Acceptance
 
-- `arch-izj.1` A scan in `just check` fails on a member of `features/<f>/` whose package is not `<f>-<directory>`, on a `domain`, `ports` or `app` directory tagged with any role but `domain`, `port-and-adapter` or `usecase`, on any other directory there tagged with a role that is not an adapter, and on a member named `utils` or `common` (lint).
+- `arch-izj.1` A scan in `just check` fails on a member of `features/<f>/` whose package is not `<f>-<directory>`, on a `domain`, `ports` or `app` directory tagged with any role but `domain`, `port` or `usecase`, on any other directory there tagged with a role that is not an adapter, and on a member named `utils` or `common` (lint).
 
 ## `arch-u8nl` A feature shall be built from the named primitives only
 verification: exempt
