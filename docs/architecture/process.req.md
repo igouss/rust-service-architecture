@@ -14,8 +14,7 @@ verification-reason: no check is kept in the reference implementation
 
 `just check`: formatting, lints, the role matrix, core purity, the layout and ids. Green
 before every commit: a pre-commit hook runs it and refuses the commit on red (hook). `hex-lint`,
-`effect-audit` and `req` are installed at a pinned 40-character `--rev`; a pin moves only as
-its own change.
+`effect-audit` and `req` are installed from the head of their default branch, in CI and locally.
 
 ## `arch-4za` The workspace lints shall be set in the root manifest
 
