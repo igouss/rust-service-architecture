@@ -42,6 +42,6 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: just
-      - run: cargo install --locked --git https://github.com/igouss/hex-lint --rev c8a0000ad5f881378f99df86c60e461acb545c14
+      - run: cargo install --locked --git https://github.com/igouss/hex-lint --rev 19975eee4fc1d2a969e511421d82684fe8a1c6f5
       - run: cargo install --locked --git https://github.com/igouss/effect-audit --rev 5ac249be7cb9bf5d36fd6ecf45e6927840db67c1
       - run: just check
