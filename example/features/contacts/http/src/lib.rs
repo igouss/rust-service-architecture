@@ -43,7 +43,7 @@ async fn create<P: Contacts>(
 ) -> Result<StatusCode, ApiError> {
     let id: ContactId = ContactId::new(http_kit::required_key(&headers)?.as_str());
     let Json(body): Json<NewContact> = body?;
-    let email: Email = Email::new(&body.email).ok_or(ApiError::Invalid("email"))?;
+    let email: Email = Email::new(&body.email).ok_or(ApiError::Invalid(vec!["email"]))?;
     contacts.create_contact(&id, &Contact { email }).await.map_err(refused)?;
     Ok(StatusCode::CREATED)
 }

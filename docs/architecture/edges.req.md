@@ -47,7 +47,8 @@ straight from the store in its own language (SQL, a key lookup), never through `
 Requests and events are written to the outbox in the commit; requests go to gateways and events
 to consumers, both registered in `main()`. External calls happen only there, never between load and
 commit. Another stream changes only through a consumer that submits a command to it, so every
-unit of work touches one stream. Delivery is at least once. A deferred request in a step is
+unit of work touches one stream. Delivery is at least once, and per-stream order is not preserved:
+an entry waiting out a retry is passed by the entries after it. A deferred request in a step is
 performed no earlier than its `Moment`, so a lifecycle asks to be told later; the command a reply
 becomes carries when it arrived (`Arrived`, `Undelivered`), from the clock `main()` gives the relay.
 
@@ -69,7 +70,9 @@ A claim leases the entry in the same write that hands it out; a relay that dies 
 claimed after the lease. Each claim counts an attempt, so an entry that kills its relay parks at
 the bound. A lease is not a lock: a slow consumer can run twice, which
 `arch-fif` allows for. Entries are claimed and marked done, never read by a cursor over ids: ids
-commit out of order, so a cursor skips an entry that commits late.
+commit out of order, so a cursor skips an entry that commits late. Done entries are kept for a
+retention the composition root sets. A batch's size times the gateway's timeout stays under the
+lease, so no entry is claimed again while its batch runs.
 
 ## `arch-22kr` A request shall end: answered by a reply, or parked with its lifecycle told
 

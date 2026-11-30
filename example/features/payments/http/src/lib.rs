@@ -42,7 +42,7 @@ async fn charge<K: Store>(
 ) -> Result<(StatusCode, Json<Versioned>), ApiError> {
     let key: Key = http_kit::required_key(&headers)?;
     let Json(body): Json<Cents> = body?;
-    let amount: Amount = Amount::new(body.amount_cents).ok_or(ApiError::Invalid("amount_cents"))?;
+    let amount: Amount = Amount::new(body.amount_cents).ok_or(ApiError::Invalid(vec!["amount_cents"]))?;
     let answer: Answer<PaymentRefusal> = payments.charge(&Id::new(key.as_str()), Charge { amount }, &key).await?;
     Ok((StatusCode::CREATED, http_kit::accepted(answer, refusal)?))
 }

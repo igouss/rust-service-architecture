@@ -30,9 +30,10 @@ async fn traced(request: Request, next: Next) -> Response {
 }
 
 pub enum ApiError {
-    Invalid(&'static str),
+    Invalid(Vec<&'static str>),
     Refused(&'static str),
     NotFound,
+    Stale,
     MissingKey,
     Unreadable(JsonRejection),
     Store(StoreError),
@@ -41,9 +42,10 @@ pub enum ApiError {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         match self {
-            ApiError::Invalid(field) => (StatusCode::UNPROCESSABLE_ENTITY, Json(json!({ "invalid": field }))).into_response(),
+            ApiError::Invalid(fields) => (StatusCode::UNPROCESSABLE_ENTITY, Json(json!({ "invalid": fields }))).into_response(),
             ApiError::Refused(refusal) => (StatusCode::CONFLICT, Json(json!({ "refusal": refusal }))).into_response(),
             ApiError::NotFound => StatusCode::NOT_FOUND.into_response(),
+            ApiError::Stale => StatusCode::PRECONDITION_FAILED.into_response(),
             ApiError::MissingKey => (StatusCode::BAD_REQUEST, Json(json!({ "missing": IDEMPOTENCY_KEY }))).into_response(),
             ApiError::Unreadable(rejection) => rejection.into_response(),
             ApiError::Store(StoreError::Unavailable { .. } | StoreError::Contended { .. }) => StatusCode::SERVICE_UNAVAILABLE.into_response(),

@@ -46,7 +46,7 @@ async fn add<K: Store>(
 ) -> Result<(StatusCode, Json<Versioned>), ApiError> {
     let key: Key = http_kit::required_key(&headers)?;
     let Json(body): Json<NewTask> = body?;
-    let title: Title = Title::new(&body.title).ok_or(ApiError::Invalid("title"))?;
+    let title: Title = Title::new(&body.title).ok_or(ApiError::Invalid(vec!["title"]))?;
     let answer: Answer<TaskRefusal> = tasks.add_task(&Id::new(key.as_str()), AddTask { title }, &key).await?;
     Ok((StatusCode::CREATED, http_kit::accepted(answer, refusal)?))
 }

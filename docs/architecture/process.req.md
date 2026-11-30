@@ -28,7 +28,8 @@ its own change.
 
 ## `arch-tsu` Escapes shall go through the ledgers only
 
-`hex-lint`'s exceptions file (per edge, with ticket and reason) and `// fc-allow: <reason>`. Never
+`hex-lint-exceptions.toml` at the workspace root, absent until an edge needs one (per edge, with
+ticket and reason), and `// fc-allow: <reason>`. Never
 an `allow`, a lint level, a role relabel or a `pure-deps` entry to pass a task.
 
 ### Acceptance

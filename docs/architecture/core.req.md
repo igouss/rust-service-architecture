@@ -8,7 +8,8 @@ For Rust business services: one deployable over whatever store fits the data (SQ
 Postgres, a document or key-value store; a warehouse or search index for derived data). Three
 principles: decisions are pure functions and effects happen at the edge; complexity is spent
 only where business rules live, so CRUD stays plain; a rule is enforced by the compiler first,
-a gate second, review last. Precedence: gate output, then these documents, then judgement.
+a gate second, review last. Precedence: gate output, then these documents, then judgement; but a
+crate or port no force earns is cut whatever layout these documents name (`cm-xrl`).
 
 ## `arch-z6nk` Each feature shall declare its tier, start at the lowest that fits, and be promoted only by its own commit
 verification: exempt
@@ -20,7 +21,9 @@ verification-reason: review only; no gate is built
 | 1 Lifecycle | transitions, approvals, rules relating fields over time | a state `enum`, pure `decide` and `evolve`, the machinery |
 | 2 Process | spans streams, external systems or time | a lifecycle fed by consumers of events and gateway replies |
 
-A spec without a tier is a question, never an assumption upward. Promotion is a refactor commit
+A spec without a tier is a question, never an assumption upward. A process with three sequential
+gateway calls that need compensation, or more than one deadline, goes to the operator as a
+durable-workflow question (`arch-0bz`). Promotion is a refactor commit
 with no behaviour change, before the feature commit. Most CRUD features stay at Tier 0.
 
 ## `arch-eeyh` The stored state shall be the truth, and event sourcing shall be the operator's decision
